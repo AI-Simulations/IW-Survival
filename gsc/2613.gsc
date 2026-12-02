@@ -443,6 +443,14 @@ move()
 // Weapons come in packages of their own; one that is not in memory is asked for and handed over once it is.
 deliver()
 {
+    // Not during the mission's loadout screen, nor in the first moments of a level: a loading weapon package
+    // there meets the map_restart that ends the loadout screen, which is a fatal error (moon_port).
+    if ( !isdefined( level.cheat_since ) )
+        level.cheat_since = gettime();
+
+    if ( gettime() - level.cheat_since < 1500 || getdvar( "selectingLoadout" ) == "1" )
+        return;
+
     var_0 = [];
     var_1 = 0;
 

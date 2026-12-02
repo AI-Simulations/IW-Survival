@@ -37,6 +37,13 @@ for f in os.listdir(OUT):
 os.environ["IW7_TEST_DIR"] = OUT
 shutil.copy2(os.path.join(ROOT, "build", *([] if plan.get("release") else ["test"]), "d3d11.dll"), os.path.join(GAME, "d3d11.dll"))
 os.environ["__COMPAT_LAYER"] = "RunAsInvoker"
+marker = os.path.join(GAME, "__iw7_ship")   # left by a run that did not end well: the game then asks for safe mode
+if os.path.exists(marker): os.remove(marker)
+system_sounds = []   # the safe-mode and other message boxes play Windows sounds: the System Sounds session is muted meanwhile
+try:
+    for s in AudioUtilities.GetAllSessions():
+        if s.ProcessId == 0: v = s.SimpleAudioVolume; system_sounds.append((v, v.GetMute())); v.SetMute(1, None)
+except Exception as e: print("system sounds not muted:", e, flush=True)
 desk = u.CreateDesktopW("Iw7Tests", None, None, 0, 0x10000000, None)
 if not desk: raise SystemExit("no desktop: %d" % ctypes.get_last_error())
 u.SetThreadDesktop(desk)
@@ -137,6 +144,10 @@ try:
                 elif a[0] in ("down", "up"):
                     for x in wins():
                         if x[1]: u.PostMessageW(x[0], 0x201 if a[0] == "down" else 0x202, int(a[0] == "down"), 200 | 200 << 16)
+                elif a[0] == "click":   # client pixels: the pointer moves there first, then clicks
+                    lp = int(a[1]) | int(a[2]) << 16
+                    for x in wins():
+                        if x[1]: u.PostMessageW(x[0], 0x200, 0, lp); time.sleep(0.3); u.PostMessageW(x[0], 0x201, 1, lp); time.sleep(0.08); u.PostMessageW(x[0], 0x202, 0, lp)
                 elif a[0] == "key":
                     vk = int(a[1]); hold = float(a[2]) if len(a) > 2 else 0.05
                     for x in wins():
@@ -149,6 +160,9 @@ try:
     k.GetExitCodeProcess(pi.hProcess, ctypes.byref(code))
     print("ran %.0fs exit 0x%x muted %s" % (time.time() - t0, code.value, muted), flush=True)
 finally:
+    for v, was in system_sounds:
+        try: v.SetMute(was, None)
+        except Exception: pass
     if muted:
         try:
             for s in AudioUtilities.GetAllSessions():

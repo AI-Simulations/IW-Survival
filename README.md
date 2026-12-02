@@ -32,4 +32,6 @@ Remove: start the game once (puts everything back), close it, delete `d3d11.dll`
 - HUD text: no `%`.
 - Menu files must be compiled HavokScript; text stops the menu system. A global is read with GETGLOBAL_MEM and two cache constants after its name; plain GETGLOBAL ended in a menu error.
 - The value's current text is at +0x10 of its entry; +0x30 is the reset text and does not follow the menus.
+- Missions with a loadout screen (moon_port) end it with a map_restart; a weapon package still loading then, or asked for in the first frame after it, stops the game with "Loading transients during the first frame after a map_restart is forbidden" (behind the game window it looks like a hang). The cheat script's `deliver()` waits until the level has settled.
+- `test/arena_test.py <arena>[:sv_key=NN]...` runs arenas hidden one after the other, with the lock taken per arena.
 - The level changes `start` to "** no_game" and a death restart saves even with level._id_4A3A set, hence the copy of the save.
