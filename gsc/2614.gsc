@@ -55,9 +55,9 @@ _id_116CB( name )
     {
         case "moon_port":
             if ( level.arena_n == 8 )
-                mission( "Hold the hangar", ( 16311, 17051, -54590 ), 45, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_hangar_halls_tr", "moon_port_hangar_tr", "moon_port_hangar_end_tr" ], "clk_light_plasticcase_red_on" );
+                mission( "Hold the hangar", ( 16311, 17051, -54590 ), 45, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_hangar_halls_tr", "moon_port_hangar_tr", "moon_port_hangar_end_tr" ], "sov_light_plasticcase_red_on" );
             else
-                mission( "Hold the spaceport", ( 4680, 10898, -54420 ), 317, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_periph_tr", "moon_port_concourse_tr", "moon_port_harass_tr" ], "clk_light_plasticcase_red_on" );
+                mission( "Hold the spaceport", ( 4680, 10898, -54420 ), 317, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_periph_tr", "moon_port_concourse_tr", "moon_port_harass_tr" ], "sov_light_plasticcase_red_on" );
 
             break;
         case "phstreets":
