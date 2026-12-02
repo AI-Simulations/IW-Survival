@@ -1,0 +1,16 @@
+build/
+dump/
+backup/
+test/game/
+test/out/
+test/logs/
+__pycache__/
+.codegraph/
+*.obj
+*.zip
+*.gscbin
+*.luac
+*.bik
+*.svg
+test/scripts.pkl
+*.pkl

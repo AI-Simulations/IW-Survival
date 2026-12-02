@@ -1,0 +1,194 @@
+// The console for the cheats: the key left of 1, F1 or Shift+Enter opens it. Drawn over the finished frame; keys are
+// taken from the game's window. Calls of Direct3D and the window are passed on; none of the game's code is touched.
+#define NOMINMAX
+#include <windows.h>
+#include <d3d11_1.h>
+#include <d3dcompiler.h>
+#include <algorithm>
+#include <cstring>
+#include <deque>
+#include <mutex>
+#include <string>
+#include <vector>
+#include "iw7.h"
+#ifdef IW7_TEST
+void testFrame(IDXGISwapChain* chain);
+#endif
+namespace {
+const char* const NAMES[] = { "cg_drawGun", "cg_fov", "cheats", "clear", "demigod", "enemy", "give", "god", "help", "hero", "jump_height", "kill", "killall", "money", "noclip", "notarget", "player_sustainAmmo", "r_fullbright",
+    "set", "setviewpos", "sf_use_ignoreammo", "support", "take", "timescale", "ufo", "unlockall", "wave", "weapons", "where" };
+const char* const HELP[] = { "god, demigod, notarget, noclip, ufo, kill", "give all | ammo | health | rifles | smgs | lmgs | snipers | shotguns | pistols | launchers | <weapon>", "take all | ammo | <weapon>     weapons: lists them",
+    "where     setviewpos x y z [yaw pitch]", "timescale 0.05-10     cg_fov 1-160     cg_drawGun 0|1     jump_height n", "player_sustainAmmo 1: never reload     sf_use_ignoreammo 1: spare ammo never runs out", "killall     unlockall     set <variable> <value>", "Survival: wave n, money [n], enemy, hero, support (each says more when typed alone)" };
+std::mutex lock; bool open, eatChar; std::string input; std::deque<std::string> lines; std::vector<std::string> history; size_t historyAt, scroll;
+WNDPROC gameProc; HWND window; bool unicode; ULONGLONG hint;
+const size_t MOST = 300;
+void print(const std::string& s) { for (size_t a = 0; a <= s.size();) { size_t e = std::min(s.find('|', a), s.size()); lines.push_back(s.substr(a, e - a)); a = e + 1; } while (lines.size() > MOST) lines.pop_front(); }
+void submit() {
+    std::string line = input.substr(std::min(input.find_first_not_of(" /\\"), input.size())); input.clear(); scroll = 0;
+    if (line.empty()) return;
+    if (history.empty() || history.back() != line) history.push_back(line);
+    historyAt = history.size(); lines.push_back("]" + line);
+    if (!_stricmp(line.c_str(), "clear")) lines.clear();
+    else if (!_stricmp(line.c_str(), "help") || !_stricmp(line.c_str(), "cheats")) for (auto h : HELP) lines.push_back(h);
+    else cheatLine(line.c_str());
+}
+void recall(int step) { if (history.empty()) return; historyAt = (size_t)std::clamp((int)historyAt + step, 0, (int)history.size()); input = historyAt < history.size() ? history[historyAt] : ""; }
+void complete() {
+    if (input.empty() || input.find(' ') != std::string::npos) return;
+    std::vector<std::string> n; for (auto x : NAMES) if (!_strnicmp(x, input.c_str(), input.size())) n.push_back(x);
+    if (n.empty()) return;
+    size_t c = n[0].size(); for (auto& x : n) for (size_t i = 0; i < c; i++) if (i >= x.size() || tolower(x[i]) != tolower(n[0][i])) c = i;
+    if (n.size() > 1 && c <= input.size()) for (auto& x : n) lines.push_back("    " + x);
+    input = n[0].substr(0, c) + (n.size() == 1 ? " " : "");
+}
+void key(WPARAM vk) {
+    switch (vk) {
+    case VK_RETURN: submit(); break;
+    case VK_BACK: if (!input.empty()) input.pop_back(); break;
+    case VK_TAB: complete(); break;
+    case VK_UP: recall(-1); break;
+    case VK_DOWN: recall(1); break;
+    case VK_PRIOR: scroll = std::min(scroll + 8, lines.size()); break;
+    case VK_NEXT: scroll -= std::min<size_t>(scroll, 8); break;
+    case VK_ESCAPE: open = false; break;
+    }
+}
+bool handle(UINT msg, WPARAM wp, LPARAM lp) {   // true when the console used the message
+    std::lock_guard g(lock);
+    if (msg == WM_KEYDOWN) {
+        eatChar = (lp >> 16 & 0xFF) == 0x29 || wp == VK_F1 || (wp == VK_RETURN && GetKeyState(VK_SHIFT) < 0);
+        if (eatChar) { if (!(lp & 1 << 30)) open = !open; return true; }
+        if (!open) return false;
+        eatChar = wp == VK_RETURN || wp == VK_BACK || wp == VK_TAB || wp == VK_ESCAPE; key(wp); return true;
+    }
+    if (msg == WM_CHAR || msg == WM_DEADCHAR) {
+        if (eatChar) return true;
+        if (!open) return false;
+        if (msg == WM_CHAR && wp >= 32 && wp < 127 && input.size() < 250) input += (char)wp;
+        return true;
+    }
+    return false;
+}
+bool rawKey(LPARAM lp) { RAWINPUTHEADER h; UINT n = sizeof h; return open && GetRawInputData((HRAWINPUT)lp, RID_HEADER, &h, &n, sizeof h) == sizeof h && h.dwType == RIM_TYPEKEYBOARD; }
+LRESULT CALLBACK windowProc(HWND w, UINT m, WPARAM a, LPARAM b) {
+    if (handle(m, a, b)) return 0;
+    if (m == WM_INPUT && rawKey(b)) return unicode ? DefWindowProcW(w, m, a, b) : DefWindowProcA(w, m, a, b);
+    return unicode ? CallWindowProcW(gameProc, w, m, a, b) : CallWindowProcA(gameProc, w, m, a, b);
+}
+void takeKeys(IDXGISwapChain* sc) {
+    DXGI_SWAP_CHAIN_DESC d; if (window && IsWindow(window)) return;
+    if (FAILED(sc->GetDesc(&d)) || !d.OutputWindow) return;
+    window = d.OutputWindow; unicode = IsWindowUnicode(window);
+    gameProc = (WNDPROC)(unicode ? SetWindowLongPtrW(window, GWLP_WNDPROC, (LONG_PTR)windowProc) : SetWindowLongPtrA(window, GWLP_WNDPROC, (LONG_PTR)windowProc));
+    say("window %p, keys from %p", window, gameProc);
+}
+// ---- drawing ----
+const int ATLAS = 512; const UINT QUADS = 12000;
+struct Vertex { float x, y, u, v; unsigned color; };
+struct Pipe {
+    ID3D11Device* device{}; ID3DDeviceContextState* state{}; ID3D11VertexShader* vs{}; ID3D11PixelShader* ps{}; ID3D11InputLayout* layout{}; ID3D11Buffer* vb{}; ID3D11ShaderResourceView* atlas{};
+    ID3D11BlendState* blend{}; ID3D11RasterizerState* raster{}; ID3D11DepthStencilState* depth{}; ID3D11SamplerState* sampler{}; bool ok{};
+} pipe; int cellW, cellH, fontH;
+const char SHADER[] = "struct V{float4 p:SV_Position;float2 t:T;float4 c:C;};Texture2D t:register(t0);SamplerState s:register(s0);"
+    "V vs(float2 p:P,float2 u:T,float4 c:C){V o;o.p=float4(p,0,1);o.t=u;o.c=c;return o;}float4 ps(V v):SV_Target{return float4(v.c.rgb,v.c.a*(v.t.x<0?1:t.Sample(s,v.t).r));}";
+void drop() { for (IUnknown* u : std::initializer_list<IUnknown*>{ pipe.state, pipe.vs, pipe.ps, pipe.layout, pipe.vb, pipe.atlas, pipe.blend, pipe.raster, pipe.depth, pipe.sampler }) if (u) u->Release(); pipe = {}; }
+bool makeAtlas(ID3D11Device* d, int height) {
+    BITMAPINFO info{}; info.bmiHeader = { sizeof info.bmiHeader, ATLAS, -ATLAS, 1, 32, BI_RGB }; void* bits = nullptr;
+    HDC dc = CreateCompatibleDC(nullptr); HBITMAP bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+    HFONT font = CreateFontA(-height, 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, 0, 0, ANTIALIASED_QUALITY, FIXED_PITCH, "Consolas");
+    if (!dc || !bmp || !font || !bits) return false;
+    HGDIOBJ ob = SelectObject(dc, bmp), of = SelectObject(dc, font); TEXTMETRICA tm; GetTextMetricsA(dc, &tm); cellW = tm.tmAveCharWidth; cellH = tm.tmHeight;
+    SetTextColor(dc, RGB(255, 255, 255)); SetBkColor(dc, 0);
+    for (int c = 0; c < 95; c++) { const char ch = (char)(32 + c); TextOutA(dc, c % 16 * (cellW + 2), c / 16 * (cellH + 2), &ch, 1); }
+    GdiFlush(); std::vector<unsigned char> px(ATLAS * ATLAS); for (size_t i = 0; i < px.size(); i++) px[i] = ((unsigned char*)bits)[i * 4 + 1];
+    DeleteObject(SelectObject(dc, of)); DeleteObject(SelectObject(dc, ob)); DeleteDC(dc);
+    D3D11_TEXTURE2D_DESC t{ (UINT)ATLAS, (UINT)ATLAS, 1, 1, DXGI_FORMAT_R8_UNORM, { 1, 0 }, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE }; D3D11_SUBRESOURCE_DATA sd{ px.data(), (UINT)ATLAS };
+    ID3D11Texture2D* x = nullptr; if (FAILED(d->CreateTexture2D(&t, &sd, &x))) return false;
+    const bool ok = SUCCEEDED(d->CreateShaderResourceView(x, nullptr, &pipe.atlas)); x->Release(); return ok;
+}
+bool make(ID3D11Device* d, int height) {
+    if (pipe.device == d && fontH == height) return pipe.ok;
+    drop(); pipe.device = d; fontH = height;
+    static auto compile = (pD3DCompile)(void*)[] { wchar_t p[MAX_PATH]; GetSystemDirectoryW(p, MAX_PATH); wcscat_s(p, L"\\d3dcompiler_47.dll"); HMODULE m = LoadLibraryW(p); return m ? GetProcAddress(m, "D3DCompile") : nullptr; }();
+    ID3DBlob *v = nullptr, *p = nullptr; ID3D11Device1* d1 = nullptr; const D3D_FEATURE_LEVEL fl = d->GetFeatureLevel();
+    const D3D11_INPUT_ELEMENT_DESC in[] = { { "P", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0 }, { "T", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 8 }, { "C", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 16 } };
+    D3D11_BUFFER_DESC bd{ QUADS * 6 * (UINT)sizeof(Vertex), D3D11_USAGE_DYNAMIC, D3D11_BIND_VERTEX_BUFFER, D3D11_CPU_ACCESS_WRITE };
+    D3D11_BLEND_DESC b{}; b.RenderTarget[0] = { TRUE, D3D11_BLEND_SRC_ALPHA, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD, D3D11_BLEND_ONE, D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD, 0xF };
+    D3D11_RASTERIZER_DESC r{ D3D11_FILL_SOLID, D3D11_CULL_NONE }; r.DepthClipEnable = TRUE; D3D11_DEPTH_STENCIL_DESC z{}; D3D11_SAMPLER_DESC s{ D3D11_FILTER_MIN_MAG_MIP_POINT, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE_ADDRESS_CLAMP };
+    pipe.ok = compile && SUCCEEDED(compile(SHADER, sizeof SHADER - 1, nullptr, nullptr, nullptr, "vs", "vs_4_0", 0, 0, &v, nullptr)) && SUCCEEDED(compile(SHADER, sizeof SHADER - 1, nullptr, nullptr, nullptr, "ps", "ps_4_0", 0, 0, &p, nullptr))
+        && SUCCEEDED(d->CreateVertexShader(v->GetBufferPointer(), v->GetBufferSize(), nullptr, &pipe.vs)) && SUCCEEDED(d->CreatePixelShader(p->GetBufferPointer(), p->GetBufferSize(), nullptr, &pipe.ps))
+        && SUCCEEDED(d->CreateInputLayout(in, 3, v->GetBufferPointer(), v->GetBufferSize(), &pipe.layout)) && SUCCEEDED(d->CreateBuffer(&bd, nullptr, &pipe.vb)) && SUCCEEDED(d->CreateBlendState(&b, &pipe.blend))
+        && SUCCEEDED(d->CreateRasterizerState(&r, &pipe.raster)) && SUCCEEDED(d->CreateDepthStencilState(&z, &pipe.depth)) && SUCCEEDED(d->CreateSamplerState(&s, &pipe.sampler)) && makeAtlas(d, height)
+        && SUCCEEDED(d->QueryInterface(__uuidof(ID3D11Device1), (void**)&d1)) && SUCCEEDED(d1->CreateDeviceContextState(d->GetCreationFlags() & D3D11_CREATE_DEVICE_SINGLETHREADED ? D3D11_1_CREATE_DEVICE_CONTEXT_STATE_SINGLETHREADED : 0, &fl, 1, D3D11_SDK_VERSION, __uuidof(ID3D11Device1), nullptr, &pipe.state));
+    if (v) v->Release(); if (p) p->Release(); if (d1) d1->Release(); say("console drawing: %d", pipe.ok); return pipe.ok;
+}
+struct Page {
+    std::vector<Vertex> v; float w, h;
+    void quad(float x, float y, float cx, float cy, unsigned color, float u, float t, float du, float dt) {
+        auto at = [&](float a, float b, float c, float e) { return Vertex{ a / w * 2 - 1, 1 - b / h * 2, c, e, color }; };
+        const Vertex a = at(x, y, u, t), b = at(x + cx, y, u + du, t), c = at(x, y + cy, u, t + dt), e = at(x + cx, y + cy, u + du, t + dt); v.insert(v.end(), { a, b, c, c, b, e });
+    }
+    void text(float x, float y, const std::string& s, unsigned color) {
+        for (unsigned char c : s) { if (c > 32 && c < 127) quad(x, y, (float)cellW, (float)cellH, color, (float)((c - 32) % 16 * (cellW + 2)) / ATLAS, (float)((c - 32) / 16 * (cellH + 2)) / ATLAS, (float)cellW / ATLAS, (float)cellH / ATLAS); x += cellW; }
+    }
+};
+void draw(IDXGISwapChain* sc) {
+    { std::string a; while (cheatAnswer(a)) { std::lock_guard g(lock); print(a); } }
+    takeKeys(sc); const bool tip = !open && GetTickCount64() < hint; if (!open && !tip) return;
+    ID3D11Texture2D* bb = nullptr; ID3D11Device* d = nullptr; ID3D11DeviceContext* c = nullptr; ID3D11DeviceContext1* c1 = nullptr; ID3D11RenderTargetView* rt = nullptr;
+    if (FAILED(sc->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&bb))) return;
+    D3D11_TEXTURE2D_DESC t; bb->GetDesc(&t); bb->GetDevice(&d); d->GetImmediateContext(&c);
+    if (make(d, std::clamp((int)t.Height / 60, 14, 32)) && SUCCEEDED(d->CreateRenderTargetView(bb, nullptr, &rt)) && SUCCEEDED(c->QueryInterface(__uuidof(ID3D11DeviceContext1), (void**)&c1))) {
+        Page p{ {}, (float)t.Width, (float)t.Height };
+        { std::lock_guard g(lock);
+          if (tip) { const char* s = "Cheats: F1 or Shift+Enter, then help"; p.text(p.w - (float)(strlen(s) + 2) * cellW, 8, s, 0xFFFFFFFF); }
+          const float h = tip ? 0 : (float)((int)t.Height / 2); const int rows = (int)h / cellH - 1; const size_t wide = (size_t)std::max(20, (int)t.Width / cellW - 2);
+          if (!tip) {
+          p.quad(0, 0, p.w, h, 0xD0101010, -1, -1, 0, 0); p.quad(0, h, p.w, 2, 0xFF3080B0, -1, -1, 0, 0);
+          p.text(6, h - cellH - 2, "]" + input + (GetTickCount64() / 400 % 2 ? "_" : ""), 0xFFFFFFFF);
+          std::vector<std::string> shown; for (size_t i = lines.size() - std::min(scroll, lines.size()); i-- > 0 && (int)shown.size() < rows;) {
+              std::vector<std::string> part; std::string s = lines[i]; while (s.size() > wide) { size_t e = s.rfind(' ', wide); if (e == std::string::npos || !e) e = wide; part.push_back(s.substr(0, e)); s = "  " + s.substr(std::min(e + 1, s.size())); }
+              part.push_back(s); shown.insert(shown.end(), part.rbegin(), part.rend()); }
+          for (int i = 0; i < rows && i < (int)shown.size(); i++) p.text(6, h - (i + 2) * cellH - 2, shown[i], 0xFFD0D0D0); } }
+        if (p.v.size() > QUADS * 6) p.v.resize(QUADS * 6);
+        ID3DDeviceContextState* old = nullptr; c1->SwapDeviceContextState(pipe.state, &old);
+        D3D11_MAPPED_SUBRESOURCE m; if (SUCCEEDED(c->Map(pipe.vb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
+            memcpy(m.pData, p.v.data(), p.v.size() * sizeof(Vertex)); c->Unmap(pipe.vb, 0);
+            const UINT stride = sizeof(Vertex), off = 0; D3D11_VIEWPORT vp{ 0, 0, p.w, p.h, 0, 1 };
+            c->OMSetRenderTargets(1, &rt, nullptr); c->OMSetBlendState(pipe.blend, nullptr, ~0u); c->OMSetDepthStencilState(pipe.depth, 0); c->RSSetState(pipe.raster); c->RSSetViewports(1, &vp);
+            c->IASetInputLayout(pipe.layout); c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->IASetVertexBuffers(0, 1, &pipe.vb, &stride, &off);
+            c->VSSetShader(pipe.vs, nullptr, 0); c->PSSetShader(pipe.ps, nullptr, 0); c->PSSetShaderResources(0, 1, &pipe.atlas); c->PSSetSamplers(0, 1, &pipe.sampler); c->Draw((UINT)p.v.size(), 0);
+            ID3D11RenderTargetView* none = nullptr; c->OMSetRenderTargets(1, &none, nullptr);
+        }
+        c1->SwapDeviceContextState(old, nullptr); if (old) old->Release();
+    }
+    if (c1) c1->Release(); if (rt) rt->Release(); if (c) c->Release(); if (d) d->Release(); bb->Release();
+}
+using Present = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
+using Create = HRESULT(STDMETHODCALLTYPE*)(IDXGIFactory*, IUnknown*, DXGI_SWAP_CHAIN_DESC*, IDXGISwapChain**);
+Present present0; Create create0;
+void entry(void* obj, int slot, void* fn, void** old) {
+    void** v = *(void***)obj; DWORD p; if (v[slot] == fn || !VirtualProtect(&v[slot], 8, PAGE_READWRITE, &p)) return;
+    *old = v[slot]; v[slot] = fn; VirtualProtect(&v[slot], 8, p, &p);
+}
+HRESULT STDMETHODCALLTYPE present1(IDXGISwapChain* sc, UINT i, UINT f) {
+    if (!(f & DXGI_PRESENT_TEST)) draw(sc);
+#ifdef IW7_TEST
+    testFrame(sc);
+#endif
+    return present0(sc, i, f);
+}
+HRESULT STDMETHODCALLTYPE create1(IDXGIFactory* fa, IUnknown* dev, DXGI_SWAP_CHAIN_DESC* d, IDXGISwapChain** sc) {
+    HRESULT h = create0(fa, dev, d, sc);
+    if (d) say("swap chain %ux%u windowed %d -> %lx", d->BufferDesc.Width, d->BufferDesc.Height, d->Windowed, h);
+    if (SUCCEEDED(h) && sc && *sc) entry(*sc, 8, (void*)present1, (void**)&present0);
+    return h;
+}
+}
+void consoleHint() { if (!hint) hint = GetTickCount64() + 30000; }
+void consoleDevice(ID3D11Device* device) {
+    IDXGIDevice* x = nullptr; IDXGIAdapter* a = nullptr; IDXGIFactory* f = nullptr;
+    if (SUCCEEDED(device->QueryInterface(__uuidof(IDXGIDevice), (void**)&x)) && SUCCEEDED(x->GetAdapter(&a)) && SUCCEEDED(a->GetParent(__uuidof(IDXGIFactory), (void**)&f))) entry(f, 10, (void*)create1, (void**)&create0);
+    say("device, factory %p", f);
+    if (f) f->Release(); if (a) a->Release(); if (x) x->Release();
+}
