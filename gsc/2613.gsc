@@ -446,7 +446,9 @@ deliver()
 {
     // Not during the mission's loadout screen, nor in the first moments of a level: a loading weapon package
     // there meets the map_restart that ends the loadout screen, which is a fatal error (moon_port).
-    if ( !isdefined( level.cheat_since ) )
+    // in Survival: not before its rules run, which is after the level's first frame (rogue loads behind a long
+    // IVCS screen, and a package asked for there is still busy at that frame)
+    if ( !isdefined( level.cheat_since ) || isdefined( level.arena ) && !isdefined( level.h_cash ) )
         level.cheat_since = gettime();
 
     // the loadout screen clears selectingLoadout one frame before its map_restart: a second of calm first

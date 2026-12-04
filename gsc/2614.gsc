@@ -55,9 +55,9 @@ _id_116CB( name )
     {
         case "moon_port":
             if ( level.arena_n == 8 )
-                mission( "Hold the hangar", ( 16311, 17051, -54590 ), 45, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_hangar_halls_tr", "moon_port_hangar_tr", "moon_port_hangar_end_tr" ], "sov_light_plasticcase_red_on" );
+                mission( "Hold the hangar", ( 16311, 17051, -54590 ), 45, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_harass_tr", "moon_port_hangar_halls_tr", "moon_port_hangar_tr", "moon_port_hangar_end_tr" ], "sov_light_plasticcase_red_on" );
             else
-                mission( "Hold the spaceport", ( 4680, 10898, -54420 ), 317, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_periph_tr", "moon_port_concourse_tr", "moon_port_harass_tr" ], "sov_light_plasticcase_red_on" );
+                mission( "Hold the spaceport", ( 4680, 10898, -54420 ), 317, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_periph_tr", "moon_port_concourse_tr", "moon_port_harass_tr", "moon_port_hangar_halls_tr" ], "sov_light_plasticcase_red_on" );
 
             break;
         case "phstreets":
@@ -71,9 +71,9 @@ _id_116CB( name )
             if ( level.arena_n == 11 )
                 mission( "Hold the depot", ( 35983, 40889, -506 ), 180, "server_console_retractable", [ "rogue_depot_tr", "rogue_civilian_tr", "rogue_base_tr" ], "ind_railing_02_128", 1500 );
             else if ( level.arena_n == 12 )
-                mission( "Hold the evacuation bay", ( 33910, 46852, -119 ), 270, "server_console_retractable", [ "rogue_civilian_tr", "rogue_finale_tr", "rogue_base_tr" ], "ind_railing_02_128" );
+                mission( "Hold the evacuation bay", ( 33910, 46852, -119 ), 270, "server_console_retractable", [ "rogue_depot_tr", "rogue_civilian_tr", "rogue_finale_tr", "rogue_base_tr" ], "ind_railing_02_128" );
             else
-                mission( "Hold the asteroid mine", ( 28393, 43200, -647 ), 230, "server_console_retractable", [ "rogue_shipping_tr", "rogue_base_tr" ], "ind_railing_02_128" );
+                mission( "Hold the asteroid mine", ( 28393, 43200, -647 ), 230, "server_console_retractable", [ "rogue_dorm_int_tr", "rogue_shipping_tr", "rogue_control_tr", "rogue_base_tr" ], "ind_railing_02_128" );
 
             break;
         case "titan":
@@ -104,6 +104,24 @@ mission( title, spot, yaw, model, parts, mark, size )
 
     if ( isdefined( size ) )
         level.arena.wide = size;
+
+    // the first gun comes with the arena's parts, as a mission's loadout does: a mission with a loading film starts
+    // over once behind it, and a gun package still loading then is a fatal error (rogue)
+    gun = "iw7_" + level.set["gun"];
+
+    if ( level.set["gun"] == "random" )
+    {
+        guns = _id_0A2F::_id_DA17();
+        gun = guns[randomint( guns.size )];
+    }
+
+    level.first_gun = gun;
+    parts[parts.size] = "weapon_" + gun + "_tr";
+
+    // the mission's own part loaders go: standing in one at the first frame loads a part then, a fatal error (rogue);
+    // the arena's parts are all loaded with its start
+    foreach ( e in getentarray( "trigger_multiple_transient", "classname" ) )
+        e delete();
 
     scripts\sp\utility::_id_1749( "survival", ::mission_start, "Survival", ::mission_logic, parts );
     scripts\sp\utility::_id_F343( "survival" );
@@ -189,7 +207,7 @@ setup( title, spot, yaw, model )
     level.arena.spot = spot;
     level.arena.yaw = yaw;
     level.arena.model = model;
-    level.arena.wide = 1700;
+    level.arena.wide = 2200;
     level.arena.low = 900;
     level.arena.mark = "barrier_concrete_modular_01";
     precachemodel( model );
@@ -268,7 +286,9 @@ first_gun()
     guns = _id_0A2F::_id_DA17();
     gun = "iw7_" + level.set["gun"];
 
-    if ( level.set["gun"] == "random" )
+    if ( isdefined( level.first_gun ) )
+        gun = level.first_gun;
+    else if ( level.set["gun"] == "random" )
         gun = guns[randomint( guns.size )];
 
     level.player takeallweapons();
@@ -410,6 +430,9 @@ kinds()
 
         if ( issubstr( name, "actor_ally" ) || issubstr( name, "actor_friendly" ) )
         {
+            if ( issubstr( name, "c6" ) && !issubstr( name, "seeker" ) )
+                kind( "allyrobot", from );
+
             if ( !issubstr( name, "seeker" ) && !issubstr( name, "civ" ) && !issubstr( name, "c6" ) && ( !isdefined( level.kinds["ally"] ) || issubstr( name, "pilot" ) || issubstr( name, "soldier" ) ) )
                 kind( "ally", from );
 
@@ -503,6 +526,15 @@ roles()
 
 pick()
 {
+    // a themed wave: most of it is of the theme's kinds
+    if ( isdefined( level.theme ) && randomfloat( 1 ) < 0.75 )
+    {
+        it = role_named( level.theme.names[randomint( level.theme.names.size )] );
+
+        if ( isdefined( it ) && isdefined( level.kinds[it.kind] ) )
+            return it;
+    }
+
     list = [];
     total = 0;
 
@@ -618,6 +650,7 @@ run_wave()
     level.boss_due = 0;
     level.last_kill = gettime();
     level.told_last = undefined;
+    level.theme = undefined;
 
     if ( level.armored )
     {
@@ -633,6 +666,14 @@ run_wave()
 
         level thread radio( "Ops", "Heavy robot inbound. Hit it with everything you have.", 4, 1.5 );
         thread boss_wave( bosses );
+    }
+    else if ( isdefined( wave_theme() ) )
+    {
+        count = int( max( 1, count * level.theme.scale ) );
+        level.left = count;
+        level.whole = count;
+        banner_wave( level.theme.words );
+        level thread radio( "Ops", level.theme.line, 3.5, 1.5 );
     }
     else
     {
@@ -698,23 +739,110 @@ run_wave()
             }
         }
 
-        // nobody fell for a long time: the ones left show on the map, then the stuck ones go
+        // nobody fell for a while: the ones left show on the map, then the ones who cannot be reached go, then all
         quiet = gettime() - level.last_kill;
 
-        if ( quiet > 45000 && list.size <= 4 )
+        if ( quiet > 20000 && list.size <= 4 )
             level.extra["radar"] = int( max( level.extra["radar"], gettime() + 1000 ) );
 
-        if ( quiet > 90000 && list.size <= 4 )
+        if ( quiet > 30000 && list.size <= 4 )
         {
             foreach ( guy in list )
             {
-                if ( isalive( guy ) && ( !inside( guy.origin, 0 ) || quiet > 150000 ) )
-                    guy dodamage( guy.health + 100000, guy.origin );
+                if ( !isdefined( guy.m_gone ) && ( quiet > 60000 || !reachable( guy ) ) )
+                    level thread gone( guy );
             }
         }
     }
 
     level.left = 0;
+}
+
+// One the player can get to: on the walkable ground, inside the arena, not under it.
+reachable( guy )
+{
+    on = getclosestpointonnavmesh( guy.origin );
+    return isdefined( on ) && distance2d( on, guy.origin ) < 90 && abs( on[2] - guy.origin[2] ) < 90 && inside( guy.origin, 200 );
+}
+
+// Takes one out for good: killed, and if that does not take (a scripted or crawling one), removed.
+gone( guy )
+{
+    guy.m_gone = 1;
+
+    if ( isalive( guy ) )
+        guy dodamage( guy.health + 100000, guy.origin );
+
+    wait 0.5;
+
+    if ( isdefined( guy ) && isalive( guy ) )
+        guy delete();
+}
+
+support_price( tier )
+{
+    switch ( tier )
+    {
+        case "veteran":
+            return 3500;
+        case "allyrobot":
+            return 2500;
+    }
+
+    return 1500;
+}
+
+role_named( name )
+{
+    foreach ( it in level.roles )
+    {
+        if ( it.name == name )
+            return it;
+    }
+
+    return undefined;
+}
+
+// MW3 style special waves: from wave 4, every third wave and now and then another, one kind of enemy leads.
+wave_theme()
+{
+    level.theme = undefined;
+
+    if ( level.set["etype"] != "all" || level.role == "enemy" || level.wave < 4 || level.wave % 3 != 1 && randomint( 5 ) > 0 )
+        return undefined;
+
+    all = [];
+    all[all.size] = theme( "Rush wave: shotgunners charging in", "Shotguns incoming, they're rushing you! Keep your distance.", [ "rusher" ], 1.2 );
+    all[all.size] = theme( "Robot wave: C6 units only", "Only robots on this one. Aim for the core.", [ "c6", "bomb" ], 1 );
+    all[all.size] = theme( "Sniper wave: marksmen on the high ground", "Marksmen setting up. Stay out of the open.", [ "marksman", "regular" ], 0.8 );
+    all[all.size] = theme( "Heavy wave: armored soldiers", "Heavies inbound. They soak up a lot of fire.", [ "heavy", "hardened" ], 0.6 );
+    all[all.size] = theme( "Suicide wave: martyrs and C6 bombs", "Bombers! Shoot them before they reach you.", [ "martyr", "bomb" ], 1 );
+    all[all.size] = theme( "Grenade wave: keep moving", "Grenadiers. Don't stay in one place.", [ "grenadier", "regular" ], 1 );
+    ok = [];
+
+    foreach ( t in all )
+    {
+        it = role_named( t.names[0] );
+
+        if ( isdefined( it ) && isdefined( level.kinds[it.kind] ) )
+            ok[ok.size] = t;
+    }
+
+    if ( ok.size == 0 )
+        return undefined;
+
+    level.theme = ok[randomint( ok.size )];
+    return level.theme;
+}
+
+theme( words, line, names, scale )
+{
+    t = spawnstruct();
+    t.words = words;
+    t.line = line;
+    t.names = names;
+    t.scale = scale;
+    return t;
 }
 
 wave_line()
@@ -1316,119 +1444,49 @@ corner( name, label, x, y, offset, size, color )
     }
 }
 
-// ---- the map in the corner: what can be walked on, terminals, allies, enemies who are near or see the player --------
-// The ground is found once for the whole arena; every dot slides to its next place over the next server frame.
+// ---- the minimap: the plugin draws it over every frame from two values, so it turns and slides with the view ------
+// "survival map: <count> <shown> <x> <y> <yaw>" and a word per thing on it: e<id> x y flags (an enemy; 1: other floor,
+// 2: stays on the map's edge when out of reach), f<id> x y (a friend), d<n> x y (a terminal).
+// "survival grid: <x> <y> <step> <reach> <edge> <cells>": the walkable ground, one hex digit per four cells.
 map()
 {
-    level.m_mid = 69;
-    level.m_frame = [];
-    level.m_frame[0] = bar( 12, 12, 114, 114, ( 0.02, 0.04, 0.06 ), 0.55, 1 );
-    edge = ( 0.6, 0.7, 0.8 );
-    level.m_frame[1] = bar( 12, 12, 114, 1, edge, 0.4, 2 );
-    level.m_frame[2] = bar( 12, 125, 114, 1, edge, 0.4, 2 );
-    level.m_frame[3] = bar( 12, 12, 1, 114, edge, 0.4, 2 );
-    level.m_frame[4] = bar( 125, 12, 1, 114, edge, 0.4, 2 );
-    level.m_cells = dots( 72, 7, ( 0.62, 0.76, 0.86 ), 2 );
-    level.m_desks = dots( 3, 6, ( 1, 0.82, 0.3 ), 4 );
-    level.m_ends = dots( 32, 3, ( 1, 0.4, 0.2 ), 3 );
-    level.m_friends = dots( 3, 5, ( 0.4, 1, 0.5 ), 5 );
-    level.m_foes = dots( 20, 5, ( 1, 0.25, 0.2 ), 6 );
-    level.m_frame[5] = bar( 68, 63, 3, 10, ( 1, 1, 1 ), 0.95, 7 );
-    level.m_frame[6] = bar( 66, 68, 7, 2, ( 1, 1, 1 ), 0.95, 7 );
-    level.m_edge = [];
-
-    foreach ( e in level.m_frame )
-        e.full = e.alpha;
-
-    // the arena's edge, all round
-    for ( i = 0; i < level.m_ends.size; i++ )
-        level.m_edge[i] = level.arena.spot + anglestoforward( ( 0, i * 360 / level.m_ends.size, 0 ) ) * level.arena.wide;
+    level.m_on = 1;
+    level.m_ids = 0;
+    setdvar( "sv_mapgrid", "survival grid: none" );
+    setdvar( "sv_map", "survival map: 0 0 0 0 0" );
 }
 
 map_show( on )
 {
-    foreach ( e in level.m_frame )
-        e.alpha = e.full * on;
-
-    if ( !on )
-    {
-        foreach ( list in [ level.m_cells, level.m_desks, level.m_ends, level.m_friends, level.m_foes ] )
-        {
-            foreach ( e in list )
-                e.alpha = 0;
-        }
-    }
-}
-
-dots( count, size, color, sort )
-{
-    list = [];
-
-    for ( i = 0; i < count; i++ )
-    {
-        list[i] = bar( 0, 0, size, size, color, 0, sort );
-        list[i].half = size / 2;
-    }
-
-    return list;
-}
-
-// Puts a dot at a place's spot on the map; off the map, it stays on the edge or does not show.
-dot( e, origin, alpha, stay )
-{
-    d = origin - level.m_at;
-    x = ( d[0] * level.m_sin - d[1] * level.m_cos ) * 0.036;
-    y = ( d[0] * level.m_cos + d[1] * level.m_sin ) * 0.036;
-    most = 56 - e.half;
-
-    if ( abs( x ) > most || abs( y ) > most )
-    {
-        if ( !stay )
-        {
-            e.alpha = 0;
-            return;
-        }
-
-        x = max( 0 - most, min( most, x ) );
-        y = max( 0 - most, min( most, y ) );
-    }
-
-    x = level.m_mid + x - e.half;
-    y = level.m_mid - y - e.half;
-
-    // a dot that was there a moment ago slides; one that comes up or changes places jumps
-    if ( e.alpha > 0 && abs( x - e.x ) < 14 && abs( y - e.y ) < 14 )
-        e moveovertime( 0.05 );
-
-    e.x = x;
-    e.y = y;
-    e.alpha = alpha;
+    level.m_on = on;
 }
 
 map_think()
 {
-    level.m_ground = [];
     thread map_ground();
+    count = 0;
 
     for (;;)
     {
         wait 0.05;
-
-        if ( isdefined( level.film ) )
-            continue;
-
         p = level.player;
-        level.m_at = p.origin;
-        yaw = p getplayerangles()[1];
-        level.m_cos = cos( yaw );
-        level.m_sin = sin( yaw );
+        count++;
+        on = level.m_on && !isdefined( level.film );
+        words = "survival map: " + count + " " + on + " " + int( p.origin[0] ) + " " + int( p.origin[1] ) + " " + int( p getplayerangles()[1] );
+
+        if ( !on )
+        {
+            setdvar( "sv_map", words );
+            continue;
+        }
+
         near = level.extra["radar"] > gettime();
         now = gettime();
         n = 0;
 
         foreach ( guy in getaiarray( "axis" ) )
         {
-            if ( n >= level.m_foes.size )
+            if ( n >= 24 )
                 break;
 
             // who sees the player is looked up four times a second, not every frame
@@ -1441,73 +1499,58 @@ map_think()
             if ( !near && !guy.m_seen )
                 continue;
 
-            dot( level.m_foes[n], guy.origin, 1 - 0.5 * ( abs( guy.origin[2] - p.origin[2] ) > 120 ), near );
+            words = words + " e" + map_id( guy ) + " " + int( guy.origin[0] ) + " " + int( guy.origin[1] ) + " " + ( ( abs( guy.origin[2] - p.origin[2] ) > 120 ) + 2 * near );
             n++;
         }
-
-        for ( i = n; i < level.m_foes.size; i++ )
-            level.m_foes[i].alpha = 0;
-
-        n = 0;
 
         foreach ( guy in getaiarray( "allies" ) )
-        {
-            if ( n >= level.m_friends.size )
-                break;
+            words = words + " f" + map_id( guy ) + " " + int( guy.origin[0] ) + " " + int( guy.origin[1] );
 
-            dot( level.m_friends[n], guy.origin, 1, 0 );
-            n++;
-        }
-
-        for ( i = n; i < level.m_friends.size; i++ )
-            level.m_friends[i].alpha = 0;
-
-        for ( i = 0; i < level.m_desks.size; i++ )
+        for ( i = 0; i < level.crates.size; i++ )
         {
             if ( isdefined( level.crates[i] ) )
-                dot( level.m_desks[i], level.crates[i].origin, 1, 1 );
+                words = words + " d" + i + " " + int( level.crates[i].origin[0] ) + " " + int( level.crates[i].origin[1] );
         }
 
-        for ( i = 0; i < level.m_ends.size; i++ )
-            dot( level.m_ends[i], level.m_edge[i], 0.8, 0 );
-
-        n = 0;
-        reach = 56 / 0.036 + 100;
-
-        foreach ( spot in level.m_ground )
-        {
-            if ( n >= level.m_cells.size )
-                break;
-
-            if ( abs( spot[0] - p.origin[0] ) > reach || abs( spot[1] - p.origin[1] ) > reach || abs( spot[2] - p.origin[2] ) > 260 )
-                continue;
-
-            e = level.m_cells[n];
-            dot( e, spot, 0.4, 0 );
-
-            if ( e.alpha > 0 )
-                n++;
-        }
-
-        for ( i = n; i < level.m_cells.size; i++ )
-            level.m_cells[i].alpha = 0;
+        setdvar( "sv_map", words );
     }
 }
 
-// The walkable ground of the whole arena, on a grid fixed to the world, looked up once (a few points a frame).
+map_id( guy )
+{
+    if ( !isdefined( guy.m_id ) )
+    {
+        level.m_ids++;
+        guy.m_id = level.m_ids;
+    }
+
+    return guy.m_id;
+}
+
+// The walkable ground of the whole arena on a grid fixed to the world, looked up once (a few points a frame). Where the
+// navigation reaches but no floor is loaded (a part of the mission that is not there), the arena ends before it.
 map_ground()
 {
     step = 200;
     at = level.arena.spot;
     reach = int( ( level.arena.wide + 200 ) / step );
-    new = [];
+    cells = [];
+    rings = [];
+    holes = [];
     asked = 0;
+
+    for ( k = 0; k <= reach + 1; k++ )
+    {
+        rings[k] = 0;
+        holes[k] = 0;
+    }
 
     for ( i = 0 - reach; i <= reach; i++ )
     {
         for ( j = 0 - reach; j <= reach; j++ )
         {
             spot = ( at[0] + i * step, at[1] + j * step, at[2] );
+            cells[cells.size] = 0;
 
             if ( distance2d( spot, at ) > level.arena.wide + 150 )
                 continue;
@@ -1517,8 +1560,13 @@ map_ground()
 
             if ( isdefined( on ) && distance2d( on, spot ) < 70 && abs( on[2] - at[2] ) < level.arena.low )
             {
-                new[new.size] = ( spot[0], spot[1], on[2] );
-                level.m_ground = new;
+                k = int( distance2d( on, at ) / step );
+                rings[k]++;
+
+                if ( bullettracepassed( on + ( 0, 0, 40 ), on - ( 0, 0, 60 ), 0, undefined ) )
+                    holes[k]++;
+                else
+                    cells[cells.size - 1] = 1;
             }
 
             if ( asked % 12 == 0 )
@@ -1526,7 +1574,37 @@ map_ground()
         }
     }
 
-    level.m_ground = new;
+    // the first ring, past the middle, where a third of the ground has no floor is where the arena stops
+    for ( k = 5; k <= reach; k++ )
+    {
+        if ( rings[k] >= 4 && holes[k] * 3 > rings[k] )
+        {
+            level.arena.wide = max( 1100, min( level.arena.wide, k * step - 60 ) );
+            break;
+        }
+    }
+
+    digits = "0123456789abcdef";
+    words = "";
+
+    for ( i = 0; i < cells.size; i += 4 )
+    {
+        v = 0;
+
+        for ( b = 0; b < 4; b++ )
+        {
+            v = v * 2;
+
+            if ( i + b < cells.size && cells[i + b] )
+                v++;
+        }
+
+        words = words + digits[v];
+    }
+
+    setdvar( "sv_mapgrid", "survival grid: " + int( at[0] ) + " " + int( at[1] ) + " " + step + " " + reach + " " + int( level.arena.wide ) + " " + words );
+    level.m_ground = 1;
+    level notify( "m_ground" );
 }
 
 // ---- the edge of the arena: past it a mission has parts that are not there ------------------------------------------
@@ -1599,6 +1677,10 @@ inside( origin, more )
 
 edge_marks()
 {
+    // the marks go where the edge ends up once the ground is known
+    if ( !isdefined( level.m_ground ) )
+        level waittill( "m_ground" );
+
     for ( i = 0; i < 64; i++ )
     {
         wait 0.05;
@@ -1625,7 +1707,7 @@ edge_enemies()
 
         foreach ( guy in getaiarray( "axis" ) )
         {
-            if ( !isdefined( guy.born ) || gettime() - guy.born < 3000 || inside( guy.origin, 350 ) || isdefined( guy.unittype ) && guy.unittype == "c12" && inside( guy.origin, 900 ) )
+            if ( !isdefined( guy.born ) || gettime() - guy.born < 3000 || ( inside( guy.origin, 350 ) || isdefined( guy.unittype ) && guy.unittype == "c12" && inside( guy.origin, 900 ) ) && reachable_soon( guy ) )
                 continue;
 
             spot = place();
@@ -1634,6 +1716,21 @@ edge_enemies()
                 guy _meth_80F1( spot.origin, spot.angles );
         }
     }
+}
+
+// One off the walkable ground for a few seconds (in a wall, on a ledge, fallen through) counts as out.
+reachable_soon( guy )
+{
+    if ( reachable( guy ) || isdefined( guy.unittype ) && guy.unittype == "c12" )
+    {
+        guy.m_off = undefined;
+        return 1;
+    }
+
+    if ( !isdefined( guy.m_off ) )
+        guy.m_off = gettime();
+
+    return gettime() - guy.m_off < 6000;
 }
 
 // ---- voices: the game's own battle chatter, and what is said on the radio ----------------------------------------
@@ -2466,7 +2563,12 @@ page( name )
             e good( "fortune", 2500, "perk: a quarter more cash" );
             break;
         case "support":
-            e good( "ally", 1500, "an ally" );
+            e good( "ally", 1500, "an ally (up to five)" );
+            e good( "veteran", 3500, "a veteran ally: tougher, sharper aim" );
+
+            if ( isdefined( level.kinds["allyrobot"] ) )
+                e good( "allyrobot", 2500, "a C6 robot ally" );
+
             e good( "strike", 2500, "a mortar strike on every enemy" );
             e good( "radar", 1000, "a minute of radar" );
             e good( "stun", 1500, "a shock wave: enemies stand dazed" );
@@ -3074,11 +3176,13 @@ refuse( it )
     switch ( it.name )
     {
         case "ally":
-            if ( !isdefined( level.kinds["ally"] ) )
-                return "No allies here";
+        case "veteran":
+        case "allyrobot":
+            if ( !isdefined( level.kinds[it.name] ) && !( it.name == "veteran" && isdefined( level.kinds["ally"] ) ) )
+                return "No allies of that kind here";
 
-            if ( level.allies >= 2 )
-                return "You already have two allies";
+            if ( level.allies >= 5 )
+                return "You already have five allies";
 
             break;
         case "armor":
@@ -3226,7 +3330,9 @@ buy( it )
             level.revives++;
             break;
         case "ally":
-            thread ally();
+        case "veteran":
+        case "allyrobot":
+            thread ally( it.name );
             break;
         case "strike":
             thread strike();
@@ -3518,27 +3624,58 @@ strike()
     }
 }
 
-ally()
+// Three tiers: a soldier, a veteran (twice as tough, better aim, more grenades), a C6 robot where the mission has them.
+ally( tier )
 {
+    if ( !isdefined( tier ) )
+        tier = "ally";
+
     from = level.kinds["ally"];
+
+    if ( tier == "allyrobot" )
+        from = level.kinds["allyrobot"];
     from.origin = level.player.origin - anglestoforward( level.player.angles ) * 60;
     from.count = 2;
     guy = from scripts\sp\utility::_id_10619( 1 );
 
     if ( !isdefined( guy ) )
     {
-        level.cash = int( level.cash + 1500 * level.set["price"] );
+        level.cash = int( level.cash + support_price( tier ) * level.set["price"] );
         say( "No room for an ally here", 2 );
         return;
     }
 
     level.allies++;
-    guy.maxhealth = guy.maxhealth * 4;
+    tough = 4;
+    lines = [ "On you. Let's hold this place.", "Reporting in. Point me at them.", "I've got your back. Moving with you." ];
+
+    if ( tier == "veteran" )
+    {
+        tough = 8;
+        guy.grenadeammo = 6;
+
+        if ( isdefined( guy._id_2894 ) )
+        {
+            guy._id_2894 = guy._id_2894 * 2;
+            guy.accuracy = guy._id_2894;
+        }
+
+        lines = [ "Veteran on station. They won't get past me.", "Been through worse than this. Let's work.", "Veteran here. Call the targets." ];
+    }
+    else if ( tier == "allyrobot" )
+    {
+        tough = 6;
+        lines = [ "C6 unit online. Escort protocol active.", "Combat unit assigned. Engaging hostiles." ];
+    }
+
+    guy.maxhealth = guy.maxhealth * tough;
     guy.health = guy.maxhealth;
     guy.goalradius = 300;
     guy setgoalentity( level.player );
-    guy scripts\sp\utility::_id_F2DA( 1 );
-    lines = [ "On you. Let's hold this place.", "Reporting in. Point me at them.", "I've got your back. Moving with you." ];
+
+    if ( tier != "allyrobot" )
+        guy scripts\sp\utility::_id_F2DA( 1 );
+
     level thread radio( "Ally", lines[randomint( lines.size )], 3.5 );
     guy waittill( "death" );
     level.allies--;

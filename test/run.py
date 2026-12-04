@@ -1,6 +1,6 @@
 """Hidden, muted run of Infinite Warfare from test/game. Usage: run.py <plan.json>
 plan: {"args": [...], "seconds": n, "shots": [t, ...], "windows": [t, ...], "keys": [[t, vk], ...], "tool": [cmd...] started with the pid appended}."""
-import ctypes, json, os, shutil, struct, subprocess, sys, time
+import re, ctypes, json, os, shutil, struct, subprocess, sys, time
 from ctypes import wintypes as w
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = os.path.join(ROOT, "test", "game"); OUT = os.path.join(ROOT, "test", "out")
@@ -106,6 +106,19 @@ try:
     print("cmdline", game.cmdline(), flush=True)
     if plan.get("tool"): tool = subprocess.Popen(plan["tool"] + [str(pi.pid)], stdout=open(os.path.join(OUT, "tool.txt"), "w"), stderr=subprocess.STDOUT)
     shots = list(plan.get("shots", [])); wt = list(plan.get("windows", [])); keys = list(plan.get("keys", [])); ns = 0; answered = set(); code = w.DWORD(); t0 = time.time()
+    def memdump(h, needles):   # the game's console text around a fatal error, read while its dialog is open
+        class MBI(ctypes.Structure): _fields_ = [("base", ctypes.c_uint64), ("abase", ctypes.c_uint64), ("aprot", w.DWORD), ("pad", w.DWORD), ("size", ctypes.c_uint64), ("state", w.DWORD), ("prot", w.DWORD), ("type", w.DWORD), ("pad2", w.DWORD)]
+        m = MBI(); a = 0; got = []; rd = ctypes.c_size_t(); t = time.time()
+        while a < 0x7FFFFFFFFFFF and k.VirtualQueryEx(h, ctypes.c_uint64(a), ctypes.byref(m), ctypes.sizeof(m)) and time.time() - t < 60:
+            if m.state == 0x1000 and m.prot in (0x02, 0x04, 0x20, 0x40) and m.size < 512 << 20:
+                b = ctypes.create_string_buffer(m.size)
+                if k.ReadProcessMemory(h, ctypes.c_uint64(m.base), b, m.size, ctypes.byref(rd)):
+                    d = b.raw[:rd.value]; i = d.find(needles[0])
+                    while i >= 0 and len(got) < 6: got.append(d[max(0, i - 6000):i + 400]); i = d.find(needles[0], i + 1)
+            a = m.base + m.size
+        with open(os.path.join(OUT, "fatal_mem.txt"), "w", errors="replace") as f:
+            for g in got: f.write(re.sub(rb"[^\x09\x0a\x20-\x7e]+", b"\n", g).decode() + "\n=====\n")
+        print("memdump", len(got), "hits in %.0fs" % (time.time() - t), flush=True)
     while time.time() - t0 < plan["seconds"]:
         if not muted or int(time.time() * 4) % 8 == 0:
             try:
@@ -120,6 +133,7 @@ try:
                 def child(h, _):
                     t = ctypes.create_unicode_buffer(600); u.GetWindowTextW(h, t, 600); texts.append((u.GetDlgCtrlID(h), t.value)); return True
                 u.EnumChildWindows(x[0], CB(child), 0); print("dialog @%d" % now, x[3], texts, flush=True)
+                if any("transients" in t for _, t in texts): memdump(pi.hProcess, (b"first frame after a map_restart", b"busy", b"transient"))
                 u.PostMessageW(x[0], 0x111, (6 if plan.get("safe") else 7) if any(i == 7 for i, _ in texts) else 1, 0)
         if wt and now >= wt[0]:
             print("windows @%d" % wt.pop(0), flush=True)

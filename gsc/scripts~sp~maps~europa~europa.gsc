@@ -157,7 +157,7 @@ arena_logic()
     scripts\common\debug_reflection::setup( "Hold the hangar", ( 33560, -11660, -620 ), 180, "lab_desk_02_drawers" );
     level.arena.open = ::open_doors;
     level.arena.bossplace = 1;
-    level.arena.wide = 1900;
+    level.arena.wide = 3000;   // the whole base is loaded here; the ground scan brings the edge in where it ends
     level.arena.mark = "container_equipment_crate_lid";
     point( ( 33694, -11126, -620 ), 270 );
     point( ( 33752, -11168, -612 ), 270 );

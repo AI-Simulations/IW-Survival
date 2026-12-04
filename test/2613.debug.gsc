@@ -218,10 +218,11 @@ run( var_0 )
             break;
         case "out":
             self setorigin( level.arena.spot + anglestoforward( ( 0, int( var_0[2] ), 0 ) ) * ( level.arena.wide + int( var_0[3] ) ) );
+            self setplayerangles( ( 0, int( var_0[2] ), 0 ) );
             answer( var_0, "out " + self.origin );
             break;
         case "state":
-            answer( var_0, "vital " + level.vital + " armor " + level.armor + " rev " + level.revives + " cash " + level.cash + " wave " + level.wave + " left " + level.left + " ai " + getaiarray( "axis" ).size + " gun " + self getcurrentweapon() + " shop " + isdefined( level.shop ) + " cells " + level.m_ground.size + " linked " + self islinked() + " at " + self.origin + " crates " + level.crates.size + " film " + isdefined( level.film ) + " ui " + getdvar( "sv_ui" ) );
+            answer( var_0, "vital " + level.vital + " armor " + level.armor + " rev " + level.revives + " cash " + level.cash + " wave " + level.wave + " left " + level.left + " ai " + getaiarray( "axis" ).size + " gun " + self getcurrentweapon() + " shop " + isdefined( level.shop ) + " wide " + level.arena.wide + " linked " + self islinked() + " at " + self.origin + " crates " + level.crates.size + " film " + isdefined( level.film ) + " ui " + getdvar( "sv_ui" ) );
             break;
         case "where":
             answer( var_0, "at " + self.origin[0] + " " + self.origin[1] + " " + self.origin[2] + ", facing " + self getplayerangles()[1] + ", health " + self.health + " of " + self.maxhealth );
@@ -485,7 +486,9 @@ deliver()
 {
     // Not during the mission's loadout screen, nor in the first moments of a level: a loading weapon package
     // there meets the map_restart that ends the loadout screen, which is a fatal error (moon_port).
-    if ( !isdefined( level.cheat_since ) )
+    // in Survival: not before its rules run, which is after the level's first frame (rogue loads behind a long
+    // IVCS screen, and a package asked for there is still busy at that frame)
+    if ( !isdefined( level.cheat_since ) || isdefined( level.arena ) && !isdefined( level.h_cash ) )
         level.cheat_since = gettime();
 
     // the loadout screen clears selectingLoadout one frame before its map_restart: a second of calm first

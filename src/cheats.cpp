@@ -46,6 +46,28 @@ static void uiStep(ULONGLONG now) {
     if (ui) { const char* v = value(ui); int m = -1; if (v && text(v, b, sizeof b)) for (int i = 0; i < 3; i++) if (!strcmp(b, UI[i])) m = i; if (v == dead) m = 0; if (m < 0) ui = nullptr; else if (m != mode) { mode = m; std::lock_guard g(lock); events.clear(); at.clear(); } }
     if (!ui) { mode = 0; if (now - looked < 500) return; looked = now; for (auto t : UI) if ((ui = find(t))) break; }
 }
+// The minimap's two values: what moves (20 times a second) and the arena's ground (once a run). Looked for only while
+// a survival script is running (its cheat line is known), and dropped as soon as the value no longer starts right.
+static const char* const MAPS[] = { "survival map: ", "survival grid: " }; static Var* maps[2];
+static Var* findStart(const char* t) {
+    const size_t n = strlen(t); char b[24];
+    __try {
+        for (auto p = (char*)0x147300000; p < (char*)0x147400000; p += 8) {
+            const char* q = *(char**)(p + 0x10);
+            if ((*(unsigned*)(p + 4) & 0xFFFF) == 0x100 && q > (char*)0x140000000 && q < (char*)0x150000000 && text(q, b, sizeof b) && !strncmp(b, t, n)) return (Var*)p;
+        }
+    } __except (1) {}
+    return nullptr;
+}
+bool mapValue(int i, char* b, size_t n) {
+    static ULONGLONG looked[2]; const size_t k = strlen(MAPS[i]);
+    for (int pass = 0; pass < 2; pass++) {
+        if (maps[i]) { const char* v = value(maps[i]); if (v && text(v, b, n) && !strncmp(b, MAPS[i], k)) return true; maps[i] = nullptr; }
+        const ULONGLONG now = GetTickCount64(); if (pass || !in || now - looked[i] < 500) return false;
+        looked[i] = now; maps[i] = findStart(MAPS[i]);
+    }
+    return false;
+}
 void cheatLine(const char* t) { std::lock_guard g(lock); lines.emplace_back(t); }
 bool cheatAnswer(std::string& a) { std::lock_guard g(lock); if (answers.empty()) return false; a = answers.front(); answers.pop_front(); return true; }
 static void say1(const char* t) { std::lock_guard g(lock); answers.emplace_back(t); say("cheat: %s", t); }
