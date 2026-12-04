@@ -488,7 +488,11 @@ deliver()
     if ( !isdefined( level.cheat_since ) )
         level.cheat_since = gettime();
 
-    if ( gettime() - level.cheat_since < 1500 || getdvar( "selectingLoadout" ) == "1" )
+    // the loadout screen clears selectingLoadout one frame before its map_restart: a second of calm first
+    if ( getdvar( "selectingLoadout" ) == "1" )
+        level.cheat_loadout = gettime();
+
+    if ( gettime() - level.cheat_since < 1500 || isdefined( level.cheat_loadout ) && gettime() - level.cheat_loadout < 1000 )
         return;
 
     var_0 = [];
