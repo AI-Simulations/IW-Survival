@@ -55,9 +55,9 @@ _id_116CB( name )
     {
         case "moon_port":
             if ( level.arena_n == 8 )
-                mission( "Hold the hangar", ( 16311, 17051, -54590 ), 45, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_harass_tr", "moon_port_hangar_halls_tr", "moon_port_hangar_tr", "moon_port_hangar_end_tr" ], "sov_light_plasticcase_red_on" );
+                mission( "Hold the hangar", ( 16311, 17051, -54590 ), 45, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_hangar_halls_tr", "moon_port_hangar_tr", "moon_port_hangar_end_tr" ], "sov_light_plasticcase_red_on" );
             else
-                mission( "Hold the spaceport", ( 4680, 10898, -54420 ), 317, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_periph_tr", "moon_port_concourse_tr", "moon_port_harass_tr", "moon_port_hangar_halls_tr" ], "sov_light_plasticcase_red_on" );
+                mission( "Hold the spaceport", ( 4680, 10898, -54420 ), 317, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_periph_tr", "moon_port_concourse_tr", "moon_port_harass_tr" ], "sov_light_plasticcase_red_on" );
 
             break;
         case "phstreets":
@@ -71,9 +71,9 @@ _id_116CB( name )
             if ( level.arena_n == 11 )
                 mission( "Hold the depot", ( 35983, 40889, -506 ), 180, "server_console_retractable", [ "rogue_depot_tr", "rogue_civilian_tr", "rogue_base_tr" ], "ind_railing_02_128", 1500 );
             else if ( level.arena_n == 12 )
-                mission( "Hold the evacuation bay", ( 33910, 46852, -119 ), 270, "server_console_retractable", [ "rogue_depot_tr", "rogue_civilian_tr", "rogue_finale_tr", "rogue_base_tr" ], "ind_railing_02_128" );
+                mission( "Hold the evacuation bay", ( 33910, 46852, -119 ), 270, "server_console_retractable", [ "rogue_civilian_tr", "rogue_finale_tr", "rogue_base_tr" ], "ind_railing_02_128" );
             else
-                mission( "Hold the asteroid mine", ( 28393, 43200, -647 ), 230, "server_console_retractable", [ "rogue_dorm_int_tr", "rogue_shipping_tr", "rogue_control_tr", "rogue_base_tr" ], "ind_railing_02_128" );
+                mission( "Hold the asteroid mine", ( 28393, 43200, -647 ), 230, "server_console_retractable", [ "rogue_shipping_tr", "rogue_base_tr" ], "ind_railing_02_128" );
 
             break;
         case "titan":
@@ -207,7 +207,7 @@ setup( title, spot, yaw, model )
     level.arena.spot = spot;
     level.arena.yaw = yaw;
     level.arena.model = model;
-    level.arena.wide = 2200;
+    level.arena.wide = 1700;
     level.arena.low = 900;
     level.arena.mark = "barrier_concrete_modular_01";
     precachemodel( model );
@@ -1970,7 +1970,7 @@ hud()
     middle( "nextn", 40, 1.3, amber );
     level.h_info["nextn"].x = 62;
     middle( "skip", 56, 1, ( 0.75, 0.8, 0.85 ) );
-    level.h_info["skip"] settext( "Hold [{+activate}] and [{+melee_zoom}] to start now" );
+    level.h_info["skip"] settext( "Press [{+gostand}] to start the next wave" );
     middle( "earn", 206, 1.5, ( 0.6, 1, 0.6 ) );
     level.h_info["earn"] settext( "+$" );
     level.h_info["earn"].x = 22;
@@ -2188,13 +2188,23 @@ summary_off()
     }
 }
 
+// Between waves the next one starts on a press of jump, as in MW3 (A on a pad, Space by default).
 rest( time )
 {
     level.next = time;
+    level.ready = undefined;
+
+    if ( !isdefined( level.ready_keyed ) )
+    {
+        level.ready_keyed = 1;
+        notifyoncommand( "survival_ready", "+gostand" );
+    }
+
+    level thread ready_wait();
 
     while ( level.next > 0 && !isdefined( level.jump ) )
     {
-        if ( !isdefined( level.shop ) && level.player meleebuttonpressed() && level.player usebuttonpressed() )
+        if ( isdefined( level.ready ) )
             break;
 
         wait 0.5;
@@ -2202,6 +2212,24 @@ rest( time )
     }
 
     level.next = 0;
+    level notify( "rest_over" );
+}
+
+ready_wait()
+{
+    level endon( "rest_over" );
+    wait 1;   // a jump that was going on when the wave ended does not count
+
+    for (;;)
+    {
+        level.player waittill( "survival_ready" );
+
+        if ( !isdefined( level.shop ) && !isdefined( level.film ) && isalive( level.player ) )
+        {
+            level.ready = 1;
+            return;
+        }
+    }
 }
 
 // ---- what cash buys -----------------------------------------------------------------------------------------------
