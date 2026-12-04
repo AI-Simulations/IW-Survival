@@ -319,6 +319,10 @@ logic()
     level.left = 0;
     level.allies = 0;
     level.bosses = 0;
+    level.boss_due = 0;
+    level.last_kill = gettime();
+    level.ui_keys = [];
+    ui_mode( "off" );
     hud();
     roles();
     kinds();
@@ -332,13 +336,15 @@ logic()
     thread use_think();
     first_gun();
     pace();
-    wait 2;
+    chatter();
+    intro();
     words = "Buy at the terminals, hold out against every wave";
 
     if ( level.custom )
         words = "Your own rules. " + words;
 
     banner( level.arena.title, words, 5 );
+    level thread radio( "Ops", "Terminals are marked on your map. Gear up before they hit you.", 5, 3 );
 
     if ( level.set["role"] )
         level thread enemy_on();
@@ -609,42 +615,81 @@ run_wave()
     level.whole = count;
 
     level.armored = level.set["boss"] > 0 && level.wave % level.set["boss"] == 0 && isdefined( big() );
+    level.boss_due = 0;
+    level.last_kill = gettime();
+    level.told_last = undefined;
 
     if ( level.armored )
     {
         bosses = 1 + ( level.rank >= 15 ) + ( level.rank >= 25 );
         level.left = level.left + bosses;
         level.whole = level.left;
+        level.boss_due = bosses;
 
         if ( level.wave == 10 )
             banner_wave( "Armored assault: a heavy robot and heavy soldiers" );
         else
             banner_wave( "Armored assault: a heavy robot is coming" );
 
+        level thread radio( "Ops", "Heavy robot inbound. Hit it with everything you have.", 4, 1.5 );
         thread boss_wave( bosses );
     }
     else
+    {
         banner_wave( news() );
+        level thread radio( "Ops", wave_line(), 3.5, 1.5 );
+    }
 
+    level thread taunts();
+    fails = 0;
+
+    // MW3 style: the waves never end, they only grow; a soldier who finds no place to come from is left out
     while ( count > 0 && !stopped() )
     {
         if ( getaiarray( "axis" ).size < crowd )
         {
             if ( one() )
+            {
                 count--;
+                fails = 0;
+            }
+            else
+                fails++;
+
+            if ( fails > 10 )
+            {
+                count--;
+                level.left = int( max( 0, level.left - 1 ) );
+                fails = 0;
+            }
         }
 
         wait( randomfloatrange( 0.3, 1.2 ) * max( 0.4, 1 - 0.05 * level.rank ) );
     }
 
-    while ( level.left > 0 && !stopped() )
+    // the wave is over when nobody of it is left, whatever the count says (a robot that blows up is not always "dead")
+    while ( !stopped() )
     {
         wait 0.5;
         list = getaiarray( "axis" );
 
+        if ( list.size == 0 && !isdefined( level.mine ) && level.boss_due <= 0 )
+            break;
+
+        if ( level.role == "enemy" )
+            continue;
+
+        level.left = int( max( level.left, list.size ) );
+
         // the last of a wave do not hide
-        if ( list.size <= 3 && level.role != "enemy" )
+        if ( list.size <= 3 )
         {
+            if ( !isdefined( level.told_last ) && list.size > 0 && level.boss_due <= 0 )
+            {
+                level.told_last = 1;
+                level thread radio( "Ops", "Only a few left. Finish them.", 3 );
+            }
+
             foreach ( guy in list )
             {
                 guy.goalradius = 200;
@@ -653,9 +698,35 @@ run_wave()
             }
         }
 
-        if ( list.size == 0 && !isdefined( level.mine ) )
-            level.left = 0;
+        // nobody fell for a long time: the ones left show on the map, then the stuck ones go
+        quiet = gettime() - level.last_kill;
+
+        if ( quiet > 45000 && list.size <= 4 )
+            level.extra["radar"] = int( max( level.extra["radar"], gettime() + 1000 ) );
+
+        if ( quiet > 90000 && list.size <= 4 )
+        {
+            foreach ( guy in list )
+            {
+                if ( isalive( guy ) && ( !inside( guy.origin, 0 ) || quiet > 150000 ) )
+                    guy dodamage( guy.health + 100000, guy.origin );
+            }
+        }
     }
+
+    level.left = 0;
+}
+
+wave_line()
+{
+    if ( level.wave == 1 )
+        return "Contacts inbound. Here they come.";
+
+    if ( level.wave % 10 == 0 )
+        return "They are throwing everything they have at you. Hold.";
+
+    lines = [ "More SDF dropping in. Stay in cover.", "New contacts. They are coming from all sides.", "Here comes the next wave. Keep moving.", "Enemy squads closing on your position.", "SDF reinforcements inbound. Do not let them flank you." ];
+    return lines[randomint( lines.size )];
 }
 
 stopped()
@@ -705,7 +776,7 @@ place()
     {
         node = list[randomint( list.size )];
 
-        if ( !good_node( node, center ) )
+        if ( !good_node( node, center, -150 + 450 * ( i >= 20 ) ) )
             continue;
 
         // another side than the last squad's, if there is one
@@ -720,12 +791,15 @@ place()
     return best;
 }
 
-good_node( node, center )
+good_node( node, center, more )
 {
+    if ( !isdefined( more ) )
+        more = 300;
+
     if ( isdefined( node.type ) && ( node.type == "Begin" || node.type == "End" ) )
         return 0;
 
-    if ( !inside( node.origin, 700 ) )
+    if ( !inside( node.origin, more ) )
         return 0;
 
     return distance2d( node.origin, center ) > 1600 || !sighttracepassed( level.player geteye(), node.origin + ( 0, 0, 50 ), 0, level.player );
@@ -934,6 +1008,7 @@ paid( pay )
     self endon( "taken" );
     self waittill( "death", by, how );
     level.left = int( max( 0, level.left - 1 ) );
+    level.last_kill = gettime();
 
     if ( level.role == "enemy" )
         return;
@@ -1007,9 +1082,13 @@ boss_wave( count )
         wait 4;
 
         if ( wave != level.wave || stopped() )
+        {
+            level.boss_due = 0;
             return;
+        }
 
         boss();
+        level.boss_due--;
         wait 14;
     }
 }
@@ -1070,6 +1149,13 @@ boss()
     }
 
     guy thread paid( 1500 + 100 * level.wave );
+    guy thread boss_said();
+}
+
+boss_said()
+{
+    self waittill( "death" );
+    level thread radio( "Ops", "Heavy robot down. Good work.", 3 );
 }
 
 boss_health()
@@ -1133,6 +1219,10 @@ boss_armor()
 
     if ( !scripts\asm\asm_bb::bb_isselfdestruct() )
         lose_part( "left_leg" );
+
+    // its armor is gone: it does not hold the wave up for long
+    wait 8;
+    self dodamage( self.health + 100000, self.origin, level.player );
 }
 
 boss_hits()
@@ -1227,23 +1317,47 @@ corner( name, label, x, y, offset, size, color )
 }
 
 // ---- the map in the corner: what can be walked on, terminals, allies, enemies who are near or see the player --------
+// The ground is found once for the whole arena; every dot slides to its next place over the next server frame.
 map()
 {
     level.m_mid = 69;
-    bar( 12, 12, 114, 114, ( 0.02, 0.04, 0.06 ), 0.55, 1 );
+    level.m_frame = [];
+    level.m_frame[0] = bar( 12, 12, 114, 114, ( 0.02, 0.04, 0.06 ), 0.55, 1 );
     edge = ( 0.6, 0.7, 0.8 );
-    bar( 12, 12, 114, 1, edge, 0.4, 2 );
-    bar( 12, 125, 114, 1, edge, 0.4, 2 );
-    bar( 12, 12, 1, 114, edge, 0.4, 2 );
-    bar( 125, 12, 1, 114, edge, 0.4, 2 );
-    level.m_cells = dots( 100, 8, ( 0.62, 0.76, 0.86 ), 2 );
+    level.m_frame[1] = bar( 12, 12, 114, 1, edge, 0.4, 2 );
+    level.m_frame[2] = bar( 12, 125, 114, 1, edge, 0.4, 2 );
+    level.m_frame[3] = bar( 12, 12, 1, 114, edge, 0.4, 2 );
+    level.m_frame[4] = bar( 125, 12, 1, 114, edge, 0.4, 2 );
+    level.m_cells = dots( 72, 7, ( 0.62, 0.76, 0.86 ), 2 );
     level.m_desks = dots( 3, 6, ( 1, 0.82, 0.3 ), 4 );
-    level.m_edge = [];
-    level.m_ends = dots( 24, 4, ( 1, 0.55, 0.2 ), 3 );
+    level.m_ends = dots( 32, 3, ( 1, 0.4, 0.2 ), 3 );
     level.m_friends = dots( 3, 5, ( 0.4, 1, 0.5 ), 5 );
-    level.m_foes = dots( 24, 5, ( 1, 0.25, 0.2 ), 6 );
-    bar( 68, 63, 3, 10, ( 1, 1, 1 ), 0.95, 7 );
-    bar( 66, 68, 7, 2, ( 1, 1, 1 ), 0.95, 7 );
+    level.m_foes = dots( 20, 5, ( 1, 0.25, 0.2 ), 6 );
+    level.m_frame[5] = bar( 68, 63, 3, 10, ( 1, 1, 1 ), 0.95, 7 );
+    level.m_frame[6] = bar( 66, 68, 7, 2, ( 1, 1, 1 ), 0.95, 7 );
+    level.m_edge = [];
+
+    foreach ( e in level.m_frame )
+        e.full = e.alpha;
+
+    // the arena's edge, all round
+    for ( i = 0; i < level.m_ends.size; i++ )
+        level.m_edge[i] = level.arena.spot + anglestoforward( ( 0, i * 360 / level.m_ends.size, 0 ) ) * level.arena.wide;
+}
+
+map_show( on )
+{
+    foreach ( e in level.m_frame )
+        e.alpha = e.full * on;
+
+    if ( !on )
+    {
+        foreach ( list in [ level.m_cells, level.m_desks, level.m_ends, level.m_friends, level.m_foes ] )
+        {
+            foreach ( e in list )
+                e.alpha = 0;
+        }
+    }
 }
 
 dots( count, size, color, sort )
@@ -1262,7 +1376,7 @@ dots( count, size, color, sort )
 // Puts a dot at a place's spot on the map; off the map, it stays on the edge or does not show.
 dot( e, origin, alpha, stay )
 {
-    d = origin - level.player.origin;
+    d = origin - level.m_at;
     x = ( d[0] * level.m_sin - d[1] * level.m_cos ) * 0.036;
     y = ( d[0] * level.m_cos + d[1] * level.m_sin ) * 0.036;
     most = 56 - e.half;
@@ -1279,8 +1393,15 @@ dot( e, origin, alpha, stay )
         y = max( 0 - most, min( most, y ) );
     }
 
-    e.x = level.m_mid + x - e.half;
-    e.y = level.m_mid - y - e.half;
+    x = level.m_mid + x - e.half;
+    y = level.m_mid - y - e.half;
+
+    // a dot that was there a moment ago slides; one that comes up or changes places jumps
+    if ( e.alpha > 0 && abs( x - e.x ) < 14 && abs( y - e.y ) < 14 )
+        e moveovertime( 0.05 );
+
+    e.x = x;
+    e.y = y;
     e.alpha = alpha;
 }
 
@@ -1291,12 +1412,18 @@ map_think()
 
     for (;;)
     {
-        wait 0.1;
+        wait 0.05;
+
+        if ( isdefined( level.film ) )
+            continue;
+
         p = level.player;
-        yaw = p.angles[1];
+        level.m_at = p.origin;
+        yaw = p getplayerangles()[1];
         level.m_cos = cos( yaw );
         level.m_sin = sin( yaw );
         near = level.extra["radar"] > gettime();
+        now = gettime();
         n = 0;
 
         foreach ( guy in getaiarray( "axis" ) )
@@ -1304,7 +1431,14 @@ map_think()
             if ( n >= level.m_foes.size )
                 break;
 
-            if ( !near && distancesquared( guy.origin, p.origin ) > 810000 && !( guy cansee( p ) ) )
+            // who sees the player is looked up four times a second, not every frame
+            if ( !isdefined( guy.m_look ) || now > guy.m_look )
+            {
+                guy.m_look = now + 250;
+                guy.m_seen = distancesquared( guy.origin, p.origin ) < 810000 || guy cansee( p );
+            }
+
+            if ( !near && !guy.m_seen )
                 continue;
 
             dot( level.m_foes[n], guy.origin, 1 - 0.5 * ( abs( guy.origin[2] - p.origin[2] ) > 120 ), near );
@@ -1335,45 +1469,68 @@ map_think()
         }
 
         for ( i = 0; i < level.m_ends.size; i++ )
+            dot( level.m_ends[i], level.m_edge[i], 0.8, 0 );
+
+        n = 0;
+        reach = 56 / 0.036 + 100;
+
+        foreach ( spot in level.m_ground )
         {
-            if ( isdefined( level.m_edge[i] ) )
-                dot( level.m_ends[i], level.m_edge[i], 0.7, 0 );
+            if ( n >= level.m_cells.size )
+                break;
+
+            if ( abs( spot[0] - p.origin[0] ) > reach || abs( spot[1] - p.origin[1] ) > reach || abs( spot[2] - p.origin[2] ) > 260 )
+                continue;
+
+            e = level.m_cells[n];
+            dot( e, spot, 0.4, 0 );
+
+            if ( e.alpha > 0 )
+                n++;
         }
 
-        for ( i = 0; i < level.m_cells.size; i++ )
-        {
-            if ( isdefined( level.m_ground[i] ) )
-                dot( level.m_cells[i], level.m_ground[i], 0.4, 0 );
-            else
-                level.m_cells[i].alpha = 0;
-        }
+        for ( i = n; i < level.m_cells.size; i++ )
+            level.m_cells[i].alpha = 0;
     }
 }
 
+// The walkable ground of the whole arena, on a grid fixed to the world, looked up once (a few points a frame).
 map_ground()
 {
-    for (;;)
+    step = 200;
+    at = level.arena.spot;
+    reach = int( ( level.arena.wide + 200 ) / step );
+    new = [];
+    asked = 0;
+
+    for ( i = 0 - reach; i <= reach; i++ )
     {
-        at = level.player.origin;
-        new = [];
-
-        for ( i = 0; i < 225; i++ )
+        for ( j = 0 - reach; j <= reach; j++ )
         {
-            spot = ( int( at[0] / 220 ) * 220 + ( i % 15 - 7 ) * 220, int( at[1] / 220 ) * 220 + ( int( i / 15 ) - 7 ) * 220, at[2] );
+            spot = ( at[0] + i * step, at[1] + j * step, at[2] );
+
+            if ( distance2d( spot, at ) > level.arena.wide + 150 )
+                continue;
+
             on = getclosestpointonnavmesh( spot );
+            asked++;
 
-            if ( isdefined( on ) && distance2d( on, spot ) < 70 && abs( on[2] - at[2] ) < 260 && new.size < 100 )
-                new[new.size] = spot;
+            if ( isdefined( on ) && distance2d( on, spot ) < 70 && abs( on[2] - at[2] ) < level.arena.low )
+            {
+                new[new.size] = ( spot[0], spot[1], on[2] );
+                level.m_ground = new;
+            }
 
-            if ( i % 15 == 14 )
+            if ( asked % 12 == 0 )
                 wait 0.05;
         }
-
-        level.m_ground = new;
     }
+
+    level.m_ground = new;
 }
 
 // ---- the edge of the arena: past it a mission has parts that are not there ------------------------------------------
+// Near the edge the player is warned and slowed, at it pushed back in; past it, or fallen, put back where it was fine.
 edge()
 {
     thread edge_marks();
@@ -1386,28 +1543,51 @@ edge()
     {
         wait 0.05;
 
-        if ( inside( p.origin, 0 ) || isdefined( level.cheat ) && isdefined( level.cheat["noclip"] ) && level.cheat["noclip"] )
+        if ( isdefined( level.cheat ) && isdefined( level.cheat["noclip"] ) && level.cheat["noclip"] || p islinked() || isdefined( level.film ) )
         {
             last = p.origin;
             continue;
         }
 
-        if ( p islinked() )
+        gap = distance2d( p.origin, level.arena.spot ) - level.arena.wide;
+        fallen = p.origin[2] < level.arena.spot[2] - level.arena.low;
+
+        if ( gap < -80 && !fallen )
+        {
+            if ( p isonground() )
+                last = p.origin;
+
             continue;
-
-        to = vectornormalize( level.arena.spot - p.origin );
-
-        // fallen: back to where there is ground
-        if ( p.origin[2] < level.arena.spot[2] - level.arena.low || !inside( last, 30 ) )
-            last = getclosestpointonnavmesh( level.arena.spot );
-
-        p setvelocity( ( to[0] * 160, to[1] * 160, 0 ) );
-        p setorigin( last );
+        }
 
         if ( gettime() > said )
         {
             said = gettime() + 4000;
             say( "The edge of the arena", 2 );
+            p playsound( "helmet_critical_beep" );
+        }
+
+        to = level.arena.spot - p.origin;
+        to = vectornormalize( ( to[0], to[1], 0 ) );
+
+        if ( gap > 50 || fallen )
+        {
+            // past it: back to the last place inside, or the middle
+            if ( !inside( last, -40 ) || last[2] < level.arena.spot[2] - level.arena.low )
+                last = getclosestpointonnavmesh( level.arena.spot );
+
+            p setorigin( last );
+            p setvelocity( ( to[0] * 120, to[1] * 120, 0 ) );
+            continue;
+        }
+
+        if ( gap > -20 )
+        {
+            // at it: whatever carries the player out is taken away, and a push brings them in
+            v = p getvelocity();
+            out = 0 - vectordot( v, to );
+            push = max( 0, out ) + 90 + 4 * max( 0, gap );
+            p setvelocity( v + to * push );
         }
     }
 }
@@ -1419,12 +1599,10 @@ inside( origin, more )
 
 edge_marks()
 {
-    old = ( 0, 0, 0 );
-
-    for ( i = 0; i < 48; i++ )
+    for ( i = 0; i < 64; i++ )
     {
         wait 0.05;
-        angles = ( 0, i * 7.5, 0 );
+        angles = ( 0, i * 5.625, 0 );
         spot = level.arena.spot + anglestoforward( angles ) * ( level.arena.wide + 20 );
         on = getclosestpointonnavmesh( spot );
 
@@ -1435,29 +1613,192 @@ edge_marks()
         e.angles = angles + ( 0, 90, 0 );
         e setmodel( level.arena.mark );
         e notsolid();
-
-        if ( i % 2 == 0 )
-            level.m_edge[level.m_edge.size] = e.origin;
     }
 }
 
+// Enemies stay in too: one who strays out is put back at a place in the arena.
 edge_enemies()
 {
     for (;;)
     {
-        wait 2;
+        wait 1;
 
         foreach ( guy in getaiarray( "axis" ) )
         {
-            if ( !isdefined( guy.born ) || gettime() - guy.born < 3000 || inside( guy.origin, 1100 ) )
+            if ( !isdefined( guy.born ) || gettime() - guy.born < 3000 || inside( guy.origin, 350 ) || isdefined( guy.unittype ) && guy.unittype == "c12" && inside( guy.origin, 900 ) )
                 continue;
 
             spot = place();
 
-            if ( isdefined( spot ) )
+            if ( isdefined( spot ) && inside( spot.origin, 0 ) )
                 guy _meth_80F1( spot.origin, spot.angles );
         }
     }
+}
+
+// ---- voices: the game's own battle chatter, and what is said on the radio ----------------------------------------
+chatter()
+{
+    if ( !isdefined( anim ) )
+        return;
+
+    scripts\sp\utility::_id_28D8( "axis" );
+    scripts\sp\utility::_id_28D8( "allies" );
+}
+
+// A line on the radio: who says it and what, low in the middle; a later line waits for the one before.
+radio( who, words, time, delay )
+{
+    if ( isdefined( delay ) )
+        wait( delay );
+
+    while ( isdefined( level.radio_until ) && gettime() < level.radio_until )
+        wait 0.1;
+
+    if ( !isalive( level.player ) && level.role != "enemy" )
+        return;
+
+    color = "^3";
+
+    if ( who == "SDF" )
+        color = "^1";
+    else if ( who == "Ally" )
+        color = "^2";
+
+    level.radio_until = gettime() + int( time * 1000 ) + 300;
+    e = level.h_info["radio"];
+    e settext( color + who + ":^7 " + words );
+    e.alpha = 0;
+    e fadeovertime( 0.2 );
+    e.alpha = 1;
+    level.player playsound( "ges_plr_radio_on" );
+    level notify( "radio" );
+    level endon( "radio" );
+    wait( time );
+    e fadeovertime( 0.4 );
+    e.alpha = 0;
+}
+
+// The enemy's own radio, overheard now and then while a wave lasts.
+taunts()
+{
+    level notify( "taunts" );
+    level endon( "taunts" );
+    wave = level.wave;
+    lines = [ "Find him. Close in from every side.", "Flank left. Push, push!", "He cannot hold out forever.", "Squad two, move up. Cover them.", "Target spotted near the terminals.", "Bring the robots forward.", "Keep the pressure on him.", "Death before surrender!" ];
+
+    for (;;)
+    {
+        wait( randomfloatrange( 14, 26 ) );
+
+        if ( wave != level.wave || stopped() || level.role == "enemy" )
+            return;
+
+        if ( getaiarray( "axis" ).size >= 2 )
+            level thread radio( "SDF", lines[randomint( lines.size )], 3 );
+    }
+}
+
+// ---- the opening film: the arena from above, round to where the player stands -----------------------------------
+intro()
+{
+    p = level.player;
+    level.film = 1;
+    map_show( 0 );
+    ui_mode( "film" );
+    level.ui_keys = [];
+    p freezecontrols( 1 );
+    p disableweapons();
+    at = p.origin;
+    angles = p getplayerangles();
+    middle = level.arena.spot + ( 0, 0, 60 );
+    // as high as the roof lets it, and as far out as the walls do
+    up = bullettrace( middle, middle + ( 0, 0, 420 ), 0, undefined )["fraction"] * 420 - 40;
+    up = max( 80, up );
+    path = [];
+
+    for ( i = 0; i < 3; i++ )
+    {
+        dir = anglestoforward( ( 0, level.arena.yaw + 160 + 55 * i, 0 ) );
+        top = middle + ( 0, 0, up );
+        far = bullettrace( top, top + dir * 700, 0, undefined )["fraction"] * 700 - 50;
+        path[i] = top + dir * max( 120, far );
+    }
+
+    for ( i = 0; i < 2; i++ )
+    {
+        level.h_film[i] setshader( "white", 640, 1 );
+        level.h_film[i].alpha = 1;
+        level.h_film[i] scaleovertime( 0.6, 640, 56 );
+    }
+
+    cam = spawn( "script_model", path[0] - ( 0, 0, 60 ) );
+    cam setmodel( "tag_origin" );
+    cam.angles = vectortoangles( middle - path[0] );
+    p playerlinktodelta( cam, "tag_origin", 1, 0, 0, 0, 0, 1 );
+    level.h_info["radio"].y = 400;
+    level thread radio( "Ops", level.arena.title + ". SDF forces are converging on you.", 3.5, 0.6 );
+    level thread radio( "Ops", "Hold out as long as you can. We will keep the credits coming.", 3.5 );
+    skip = 0;
+
+    for ( i = 1; i < 4 && !skip; i++ )
+    {
+        if ( i < 3 )
+        {
+            to = path[i];
+            look = vectortoangles( middle - to );
+            time = 2.6;
+        }
+        else
+        {
+            to = at + ( 0, 0, 60 );
+            look = angles;
+            time = 1.8;
+        }
+
+        cam moveto( to - ( 0, 0, 60 ), time, time * 0.3, time * 0.3 );
+        cam rotateto( look, time, time * 0.3, time * 0.3 );
+
+        for ( t = 0; t < time && !skip; t = t + 0.05 )
+        {
+            wait 0.05;
+            skip = film_skipped();
+        }
+    }
+
+    p unlink();
+    cam delete();
+    p setorigin( at );
+    p setplayerangles( angles );
+    level notify( "radio" );
+    level.radio_until = undefined;
+    level.h_info["radio"].alpha = 0;
+    level.h_info["radio"].y = 330;
+
+    for ( i = 0; i < 2; i++ )
+    {
+        level.h_film[i] scaleovertime( 0.4, 640, 1 );
+        level.h_film[i] fadeovertime( 0.4 );
+        level.h_film[i].alpha = 0;
+    }
+
+    ui_mode( "off" );
+    p freezecontrols( 0 );
+    p enableweapons();
+    level.film = undefined;
+    map_show( 1 );
+}
+
+film_skipped()
+{
+    foreach ( key in level.ui_keys )
+    {
+        if ( key == "esc" || key == "enter" || key == "back" )
+            return 1;
+    }
+
+    level.ui_keys = [];
+    return level.player usebuttonpressed() || level.player meleebuttonpressed();
 }
 
 revived()
@@ -1477,12 +1818,50 @@ hud()
     corner( "armor", "Armor", -132, -104, 46, 1.3, ( 0.55, 0.78, 1 ) );
     corner( "cash", "$", -132, -84, 14, 1.9, ( 0.6, 1, 0.6 ) );
     map();
+    // under the map: the wave and who is left of it
+    level.h_back1 = bar( 12, 129, 114, 36, ( 0.02, 0.04, 0.06 ), 0, 1 );
+    info( "wave", "WAVE", 18, 131, 44, 1.5, amber );
+    info( "left", "Enemies", 18, 151, 58, 1.05, ( 1, 0.55, 0.5 ) );
     // the score while the player is the enemy
-    level.h_back2 = bar( 14, 140, 172, 26, ( 0, 0, 0 ), 0, 1 );
-    level.h_boss = bar( 22, 160, 154, 3, ( 1, 0.35, 0.2 ), 0, 3 );
-    info( "you", "You", 22, 143, 30, 1.1, white );
-    info( "hero", "Hero", 66, 143, 36, 1.1, white );
-    info( "health", "Health", 116, 143, 46, 1.1, ( 1, 0.6, 0.4 ) );
+    level.h_back2 = bar( 14, 172, 172, 26, ( 0, 0, 0 ), 0, 1 );
+    level.h_boss = bar( 22, 192, 154, 3, ( 1, 0.35, 0.2 ), 0, 3 );
+    info( "you", "You", 22, 175, 30, 1.1, white );
+    info( "hero", "Hero", 66, 175, 36, 1.1, white );
+    info( "health", "Health", 116, 175, 46, 1.1, ( 1, 0.6, 0.4 ) );
+    // a heavy robot's armor, top middle
+    level.h_bigback = bar( 0, 22, 244, 10, ( 0, 0, 0 ), 0, 1 );
+    level.h_bigback.horzalign = "center";
+    level.h_bigback.alignx = "center";
+    level.h_big = bar( -120, 25, 240, 4, ( 1, 0.35, 0.2 ), 0, 3 );
+    level.h_big.horzalign = "center";
+    middle( "big", 8, 1, ( 1, 0.6, 0.5 ) );
+    level.h_info["big"] settext( "HEAVY ROBOT" );
+    // what is said on the radio, low in the middle
+    middle( "radio", 330, 1.2, white );
+    level.h_info["radio"].sort = 30;
+    // the opening film's black bars
+    level.h_film = [];
+
+    for ( i = 0; i < 2; i++ )
+    {
+        e = newhudelem();
+        e.x = 0;
+        e.y = i * 480;
+        e.horzalign = "fullscreen";
+        e.vertalign = "fullscreen";
+        e.alignx = "left";
+        e.aligny = "top";
+
+        if ( i )
+            e.aligny = "bottom";
+
+        e setshader( "white", 640, 1 );
+        e.color = ( 0, 0, 0 );
+        e.alpha = 0;
+        e.sort = 40;
+        e.foreground = 1;
+        level.h_film[i] = e;
+    }
     level.h_line = bar( 0, 108, 2, 2, amber, 0, 9 );
     level.h_line.horzalign = "center";
     level.h_line.alignx = "center";
@@ -1564,6 +1943,19 @@ hud_think()
         else
             level.h_info["armor#"].color = ( 0.55, 0.78, 1 );
 
+        film = isdefined( level.film );
+        show_number( "wave", !film && level.wave + waits > 0, level.wave + ( waits && !enemy ) );
+        show_number( "left", !film && !enemy && level.left > 0 && !waits, level.left );
+        level.h_back1.alpha = 0.55 * ( !film && level.wave > 0 );
+        big = !film && !enemy && isdefined( level.bosspart ) && level.bosses > 0;
+        level.h_bigback.alpha = 0.5 * big;
+        level.h_info["big"].alpha = big;
+
+        if ( big )
+            wide( level.h_big, level.bosspart / 100, 240, 4 );
+        else
+            level.h_big.alpha = 0;
+
         show_number( "you", enemy, level.score_you );
         show_number( "hero", enemy, level.score_hero );
         show_number( "health", enemy, health );
@@ -1585,6 +1977,10 @@ hud_think()
 
 banner( title, under, time )
 {
+    // a terminal's screen is up: the news waits for the radio line and the map
+    if ( isdefined( level.shop ) )
+        return;
+
     e = level.h_info["title"];
     e settext( title );
     e.alpha = 0;
@@ -1723,7 +2119,7 @@ crates()
         names = [ "weapons", "equipment", "support" ];
 
         for ( i = 0; i < 3; i++ )
-            terminal( spots[i].origin, spots[i].angles[1], names[i] );
+            terminal( spots[i].origin, spots[i].angles[1], names[i], spots[i] );
     }
 
     shop_hud();
@@ -1834,6 +2230,8 @@ wall()
         least = hit["fraction"];
         self.origin = hit["position"] + hit["normal"] * 22 - ( 0, 0, 30 );
         self.angles = vectortoangles( 0 - hit["normal"] );
+        self.wall = hit["position"];
+        self.normal = hit["normal"];
     }
 
     return least < 1;
@@ -1844,17 +2242,19 @@ clear_way( a, b, up )
     return bullettrace( a + ( 0, 0, up ), b + ( 0, 0, up ), 0, undefined )["fraction"] > 0.97;
 }
 
-terminal( spot, yaw, name )
+terminal( spot, yaw, name, place )
 {
     spot = scripts\engine\utility::drop_to_ground( spot, 10, -1000 );
     e = spawn( "script_model", spot );
     e.angles = ( 0, yaw + level.arena.turn, 0 );
     e setmodel( level.arena.model );
+    e solid();
     e hudoutlineenable( 1, 0, 0 );
+    fit_box( e, place );
 
     if ( isdefined( level.arena.top ) )
     {
-        lid = spawn( "script_model", spot + ( 0, 0, level.arena.high ) );
+        lid = spawn( "script_model", e.origin + ( 0, 0, level.arena.high ) );
         lid.angles = e.angles;
         lid setmodel( level.arena.top );
         lid hudoutlineenable( 1, 0, 0 );
@@ -1880,6 +2280,102 @@ terminal( spot, yaw, name )
     }
 
     level.crates[level.crates.size] = e;
+}
+
+// The model's own box, in its own directions: its back goes against the wall, and the player is kept out of it.
+fit_box( e, place )
+{
+    f = anglestoforward( ( 0, e.angles[1], 0 ) );
+    r = anglestoright( ( 0, e.angles[1], 0 ) );
+    low = ( 100000, 100000, 100000 );
+    high = ( -100000, -100000, -100000 );
+
+    foreach ( c in [ ( -1, -1, -1 ), ( 1, 1, 1 ), ( 1, -1, -1 ), ( -1, 1, 1 ) ] )
+    {
+        corner = e getpointinbounds( c[0], c[1], c[2] ) - e.origin;
+        at = ( vectordot( corner, f ), vectordot( corner, r ), corner[2] );
+        low = ( min( low[0], at[0] ), min( low[1], at[1] ), min( low[2], at[2] ) );
+        high = ( max( high[0], at[0] ), max( high[1], at[1] ), max( high[2], at[2] ) );
+    }
+
+    // a model without a box: a desk's size
+    if ( high[0] - low[0] < 4 || high[1] - low[1] < 4 || high[0] - low[0] > 200 || high[1] - low[1] > 200 )
+    {
+        low = ( -16, -24, 0 );
+        high = ( 16, 24, 50 );
+    }
+
+    if ( isdefined( place ) && isdefined( place.wall ) )
+    {
+        // the side of the box that faces the wall stands 2 units off it
+        into = 0 - place.normal;
+        into = vectornormalize( ( into[0], into[1], 0 ) );
+        along = vectordot( into, f );
+
+        if ( along > 0 )
+            deep = high[0] * along;
+        else
+            deep = 0 - low[0] * along;
+
+        deep = deep + abs( vectordot( into, r ) ) * max( abs( low[1] ), abs( high[1] ) );
+        back = ( place.wall[0], place.wall[1], e.origin[2] );
+        e.origin = back - into * ( deep + 2 );
+    }
+
+    e.box_low = low;
+    e.box_high = high;
+    e.box_f = f;
+    e.box_r = r;
+}
+
+// How far a point is from the model's box on the ground (0 inside).
+box_gap( e, origin )
+{
+    d = origin - e.origin;
+    x = vectordot( d, e.box_f );
+    y = vectordot( d, e.box_r );
+    gx = max( e.box_low[0] - x, max( 0, x - e.box_high[0] ) );
+    gy = max( e.box_low[1] - y, max( 0, y - e.box_high[1] ) );
+    return sqrt( gx * gx + gy * gy );
+}
+
+// Walking into a terminal stops at its box, even where the model has no collision of its own.
+keep_out( e )
+{
+    p = level.player;
+
+    if ( p islinked() || isdefined( level.cheat ) && isdefined( level.cheat["noclip"] ) && level.cheat["noclip"] )
+        return;
+
+    d = p.origin - e.origin;
+
+    if ( d[2] < e.box_low[2] - 50 || d[2] > e.box_high[2] - 8 )
+        return;
+
+    x = vectordot( d, e.box_f );
+    y = vectordot( d, e.box_r );
+    room = 17;
+    inx = min( x - ( e.box_low[0] - room ), e.box_high[0] + room - x );
+    iny = min( y - ( e.box_low[1] - room ), e.box_high[1] + room - y );
+
+    if ( inx <= 0 || iny <= 0 )
+        return;
+
+    if ( inx < iny )
+    {
+        if ( x > ( e.box_low[0] + e.box_high[0] ) / 2 )
+            x = e.box_high[0] + room;
+        else
+            x = e.box_low[0] - room;
+    }
+    else if ( y > ( e.box_low[1] + e.box_high[1] ) / 2 )
+        y = e.box_high[1] + room;
+    else
+        y = e.box_low[1] - room;
+
+    p setorigin( e.origin + e.box_f * x + e.box_r * y + ( 0, 0, d[2] ) );
+    v = p getvelocity();
+    p setvelocity( ( v[0] * 0.3, v[1] * 0.3, v[2] ) );
 }
 
 page( name )
@@ -1991,26 +2487,53 @@ good( name, cost, label )
 
 use_think()
 {
+    shown = undefined;
+
     for (;;)
     {
         wait 0.05;
+        p = level.player;
         desk = undefined;
+        best = 100000;
+        look = anglestoforward( p getplayerangles() );
+        look = vectornormalize( ( look[0], look[1], 0 ) );
 
         foreach ( e in level.crates )
         {
-            if ( distancesquared( e.origin, level.player.origin ) < 8100 )
+            keep_out( e );
+            gap = box_gap( e, p.origin );
+
+            if ( gap > 75 || abs( p.origin[2] - e.origin[2] ) > 90 )
+                continue;
+
+            mid = e.origin + e.box_f * ( ( e.box_low[0] + e.box_high[0] ) / 2 ) + e.box_r * ( ( e.box_low[1] + e.box_high[1] ) / 2 );
+            to = mid - p.origin;
+            to = vectornormalize( ( to[0], to[1], 0 ) );
+
+            // the one looked at; right beside one, any way
+            if ( vectordot( look, to ) < 0.3 && gap > 15 )
+                continue;
+
+            if ( gap < best )
+            {
+                best = gap;
                 desk = e;
+            }
         }
 
-        on = isdefined( desk ) && level.role != "enemy" && isalive( level.player );
+        on = isdefined( desk ) && level.role != "enemy" && isalive( p ) && !isdefined( level.film );
         level.h_info["use"].alpha = on;
 
         if ( !on )
             continue;
 
-        level.h_info["use"] settext( "Press [{+activate}] to use the " + desk.label );
+        if ( !isdefined( shown ) || shown != desk )
+        {
+            shown = desk;
+            level.h_info["use"] settext( "Press [{+activate}] to use the " + desk.label );
+        }
 
-        if ( level.player usebuttonpressed() && !level.player meleebuttonpressed() )
+        if ( p usebuttonpressed() && !p meleebuttonpressed() )
         {
             level.h_info["use"].alpha = 0;
             shop( desk );
@@ -2018,27 +2541,75 @@ use_think()
     }
 }
 
-// ---- a terminal's screen ------------------------------------------------------------------------------------------
+// ---- a terminal's screen: mouse, keyboard or the movement keys ------------------------------------------------------
+// The plugin sends the keys and the cursor while sv_ui says "menu"; the game keeps WASD, use and melee.
+ui_mode( name )
+{
+    setdvar( "sv_ui", "survival ui: " + name );
+}
+
+// From the console's loop: no waits here.
+ui_input( words )
+{
+    for ( i = 2; i < words.size; i++ )
+    {
+        if ( words[i] == "at" && isdefined( words[i + 2] ) )
+        {
+            level.ui_x = int( words[i + 1] );
+            level.ui_y = int( words[i + 2] );
+            level.ui_moved = 1;
+            level.ui_mouse = 1;
+        }
+    }
+
+    for ( i = 2; i < words.size; i++ )
+    {
+        if ( words[i] == "at" )
+        {
+            i = i + 2;
+            continue;
+        }
+
+        level.ui_keys[level.ui_keys.size] = words[i];
+    }
+}
+
 shop_hud()
 {
     level.s_all = [];
-    shop_bar( 0, 92, 330, 292, ( 0.02, 0.04, 0.07 ), 0.82, 20 );
-    shop_bar( 0, 92, 330, 2, ( 1, 0.82, 0.3 ), 0.95, 21 );
-    shop_bar( 0, 384, 330, 2, ( 1, 0.82, 0.3 ), 0.95, 21 );
-    level.s_mark = shop_bar( 0, 160, 318, 20, ( 1, 0.82, 0.3 ), 0.3, 21 );
-    level.s_name = shop_text( -155, 98, 1.6, "left", ( 1, 0.82, 0.3 ) );
-    level.s_money = shop_text( 155, 98, 1.6, "right", ( 0.6, 1, 0.6 ) );
-    level.s_page = shop_text( 0, 126, 1.25, "center", ( 1, 1, 1 ) );
-    level.s_note = shop_text( 0, 344, 1.1, "center", ( 1, 0.5, 0.4 ) );
-    level.s_keys = shop_text( 0, 364, 1, "center", ( 0.72, 0.76, 0.8 ) );
-    level.s_keys settext( "[{+forward}] [{+back}] choose    [{+moveleft}] [{+moveright}] page    [{+activate}] buy    [{+melee_zoom}] leave" );
+    amber = ( 1, 0.82, 0.3 );
+    grey = ( 0.72, 0.76, 0.8 );
+    shop_bar( 0, 78, 460, 314, ( 0.02, 0.04, 0.07 ), 0.88, 20 );
+    shop_bar( 0, 78, 460, 2, amber, 0.95, 21 );
+    shop_bar( 0, 390, 460, 2, amber, 0.95, 21 );
+    level.s_name = shop_text( -220, 85, 1.5, "left", amber );
+    level.s_money = shop_text( 220, 85, 1.5, "right", ( 0.6, 1, 0.6 ) );
+    level.s_tabs = [];
+    level.s_tabt = [];
+
+    for ( i = 0; i < 4; i++ )
+    {
+        level.s_tabs[i] = shop_bar( 0, 110, 106, 20, amber, 0.15, 21 );
+        level.s_tabt[i] = shop_text( 0, 113, 1, "center", ( 1, 1, 1 ) );
+    }
+
+    level.s_page = shop_text( -220, 137, 1.1, "left", grey );
+    level.s_count = shop_text( 214, 138, 0.95, "right", grey );
+    level.s_mark = shop_bar( -6, 156, 428, 20, amber, 0.3, 21 );
+    level.s_track = shop_bar( 216, 156, 4, 180, grey, 0.2, 21 );
+    level.s_thumb = shop_bar( 216, 156, 4, 180, amber, 0.9, 22 );
+    level.s_note = shop_text( 0, 341, 1.1, "center", ( 1, 0.5, 0.4 ) );
+    level.s_keys = shop_text( 0, 358, 0.95, "center", grey );
+    level.s_keys settext( "Click, Enter or [{+activate}]: buy      Wheel, arrows or [{+forward}] [{+back}]: choose" );
+    level.s_keys2 = shop_text( 0, 372, 0.95, "center", grey );
+    level.s_keys2 settext( "Tab, arrows or [{+moveleft}] [{+moveright}]: page      Esc, right click or [{+melee_zoom}]: leave" );
     level.s_rows = [];
     level.s_cost = [];
 
     for ( i = 0; i < 9; i++ )
     {
-        level.s_rows[i] = shop_text( -150, 152 + 21 * i, 1.15, "left", ( 1, 1, 1 ) );
-        level.s_cost[i] = shop_text( 150, 152 + 21 * i, 1.15, "right", ( 0.6, 1, 0.6 ) );
+        level.s_rows[i] = shop_text( -214, 158 + 20 * i, 1.1, "left", ( 1, 1, 1 ) );
+        level.s_cost[i] = shop_text( 206, 158 + 20 * i, 1.1, "right", ( 0.6, 1, 0.6 ) );
     }
 }
 
@@ -2072,15 +2643,35 @@ shop_show( on )
     }
 }
 
+tab_x( i, count )
+{
+    return ( i - ( count - 1 ) / 2 ) * 110;
+}
+
 shop( desk )
 {
     p = level.player;
     level.shop = desk;
-    hold = spawn( "script_origin", p.origin );
-    p playerlinkto( hold );
+    hold = spawn( "script_model", p.origin );
+    hold setmodel( "tag_origin" );
+    hold.angles = p getplayerangles();
+    p playerlinktodelta( hold, "tag_origin", 1, 0, 0, 0, 0, 1 );
     p scripts\engine\utility::allow_fire( 0 );
     p scripts\engine\utility::allow_melee( 0 );
     p scripts\engine\utility::allow_offhand_weapons( 0 );
+    p disableweaponswitch();
+    level.ui_keys = [];
+    level.ui_moved = undefined;
+    ui_mode( "menu" );
+    level notify( "said" );
+
+    foreach ( e in [ level.h_info["title"], level.h_info["under"], level.h_line ] )
+    {
+        e fadeovertime( 0.15 );
+        e.alpha = 0;
+    }
+
+    level.h_info["radio"].y = 404;
     p playsound( "ui_pip_on_hud_right" );
     level.s_name settext( desk.label );
     level.s_note settext( "" );
@@ -2090,12 +2681,106 @@ shop( desk )
     shop_draw( desk );
     moved = gettime() + 250;
     used = 1;
+    fired = 1;
+    leave = 0;
 
-    while ( isalive( p ) && level.role != "enemy" && !( p meleebuttonpressed() ) )
+    while ( isalive( p ) && level.role != "enemy" && !leave && !( p meleebuttonpressed() ) )
     {
         wait 0.05;
-        move = p getnormalizedmovement();
         e = level.pages[desk.pages[desk.at]];
+        keys = level.ui_keys;
+        level.ui_keys = [];
+        redraw = 0;
+        buy = 0;
+
+        foreach ( key in keys )
+        {
+            step = 0;
+            side = 0;
+
+            switch ( key )
+            {
+                case "esc":
+                case "back":
+                    leave = 1;
+                    break;
+                case "up":
+                case "wheelup":
+                    step = -1;
+                    break;
+                case "down":
+                case "wheeldown":
+                    step = 1;
+                    break;
+                case "pgup":
+                    step = 0 - min( 9, e.at );
+                    break;
+                case "pgdn":
+                    step = min( 9, e.goods.size - 1 - e.at );
+                    break;
+                case "home":
+                    step = 0 - e.at;
+                    break;
+                case "end":
+                    step = e.goods.size - 1 - e.at;
+                    break;
+                case "left":
+                    side = -1;
+                    break;
+                case "right":
+                case "tab":
+                    side = 1;
+                    break;
+                case "enter":
+                    buy = 1;
+                    break;
+                case "click":
+                    hit = shop_click( desk, level.ui_x, level.ui_y );
+
+                    if ( hit == "buy" )
+                        buy = 1;
+                    else if ( hit != "" )
+                        redraw = 1;
+
+                    break;
+            }
+
+            if ( step != 0 && e.goods.size > 0 )
+            {
+                if ( key == "up" || key == "down" || key == "wheelup" || key == "wheeldown" )
+                    e.at = ( e.at + step + e.goods.size ) % e.goods.size;
+                else
+                    e.at = int( e.at + step );
+
+                redraw = 1;
+            }
+
+            if ( side != 0 )
+            {
+                desk.at = ( desk.at + side + desk.pages.size ) % desk.pages.size;
+                e = level.pages[desk.pages[desk.at]];
+                redraw = 1;
+            }
+        }
+
+        if ( leave )
+            break;
+
+        // the cursor over a row chooses it
+        if ( isdefined( level.ui_moved ) )
+        {
+            level.ui_moved = undefined;
+            row = shop_row( level.ui_x, level.ui_y );
+
+            if ( row >= 0 && level.s_top + row < e.goods.size && level.s_top + row != e.at )
+            {
+                e.at = level.s_top + row;
+                redraw = 1;
+            }
+        }
+
+        // the movement keys
+        move = p getnormalizedmovement();
         step = ( move[0] < -0.4 ) - ( move[0] > 0.4 );
         side = ( move[1] > 0.4 ) - ( move[1] < -0.4 );
 
@@ -2113,30 +2798,53 @@ shop( desk )
             else
             {
                 desk.at = ( desk.at + side + desk.pages.size ) % desk.pages.size;
+                e = level.pages[desk.pages[desk.at]];
                 moved = gettime() + 350;
             }
 
+            redraw = 1;
+        }
+
+        if ( redraw )
+        {
             level.s_note settext( "" );
             p playsound( "armory_terminal_tick" );
             shop_draw( desk );
+            e = level.pages[desk.pages[desk.at]];
         }
-
-        if ( e.name == "smith" && p getcurrentweapon() != level.s_gun )
+        else if ( e.name == "smith" && p getcurrentweapon() != level.s_gun )
             shop_draw( desk );
 
         if ( p usebuttonpressed() )
         {
             if ( !used )
-            {
-                used = 1;
-                shop_buy( e.goods[e.at] );
-                shop_draw( desk );
-            }
+                buy = 1;
+
+            used = 1;
         }
         else
             used = 0;
+
+        // without the plugin's mouse, the fire button buys
+        if ( !isdefined( level.ui_mouse ) && p attackbuttonpressed() )
+        {
+            if ( !fired )
+                buy = 1;
+
+            fired = 1;
+        }
+        else
+            fired = 0;
+
+        if ( buy && e.goods.size > 0 )
+        {
+            shop_buy( e.goods[e.at] );
+            shop_draw( desk );
+        }
     }
 
+    ui_mode( "off" );
+    level.h_info["radio"].y = 330;
     shop_show( 0 );
     p playsound( "ui_pip_off_hud_right" );
     p unlink();
@@ -2148,8 +2856,55 @@ shop( desk )
     p scripts\engine\utility::allow_fire( 1 );
     p scripts\engine\utility::allow_melee( 1 );
     p scripts\engine\utility::allow_offhand_weapons( 1 );
+    p enableweaponswitch();
     level.shop = undefined;
     wait 0.3;
+}
+
+// Which row of the list a point of the screen is on, or -1.
+shop_row( x, y )
+{
+    if ( x < -222 || x > 208 || y < 156 || y >= 336 )
+        return -1;
+
+    return int( ( y - 156 ) / 20 );
+}
+
+// A click: a page's tab, a place on the scroll bar, or a row (which buys it).
+shop_click( desk, x, y )
+{
+    e = level.pages[desk.pages[desk.at]];
+
+    if ( y >= 108 && y <= 132 )
+    {
+        for ( i = 0; i < desk.pages.size; i++ )
+        {
+            if ( abs( x - tab_x( i, desk.pages.size ) ) <= 54 )
+            {
+                if ( desk.at == i )
+                    return "";
+
+                desk.at = i;
+                return "page";
+            }
+        }
+
+        return "";
+    }
+
+    if ( x >= 208 && x <= 226 && y >= 156 && y <= 336 && e.goods.size > 9 )
+    {
+        e.at = int( max( 0, min( e.goods.size - 1, ( y - 156 ) / 180 * e.goods.size ) ) );
+        return "scroll";
+    }
+
+    row = shop_row( x, y );
+
+    if ( row < 0 || level.s_top + row >= e.goods.size )
+        return "";
+
+    e.at = level.s_top + row;
+    return "buy";
 }
 
 shop_buy( it )
@@ -2177,12 +2932,60 @@ shop_draw( desk )
     if ( e.name == "smith" )
         e smith();
 
-    if ( e.at >= e.goods.size )
+    if ( e.at >= e.goods.size || e.at < 0 )
         e.at = 0;
 
-    level.s_top = int( max( 0, min( e.goods.size - 9, e.at - 4 ) ) );
+    // the list follows the choice, a row before its end
+    if ( e.at < level.s_top + 1 )
+        level.s_top = e.at - 1;
+    else if ( e.at > level.s_top + 7 )
+        level.s_top = e.at - 7;
+
+    level.s_top = int( max( 0, min( e.goods.size - 9, level.s_top ) ) );
     level.s_money settext( "$" + level.cash );
     level.s_page settext( page_name( e.name ) );
+    count = desk.pages.size;
+
+    for ( i = 0; i < 4; i++ )
+    {
+        level.s_tabs[i].x = tab_x( i, count );
+        level.s_tabt[i].x = tab_x( i, count );
+        level.s_tabs[i].full = ( i < count ) * ( 0.12 + 0.45 * ( i == desk.at ) );
+        level.s_tabt[i].full = i < count;
+        level.s_tabs[i].alpha = level.s_tabs[i].full;
+        level.s_tabt[i].alpha = level.s_tabt[i].full;
+
+        if ( i < count )
+        {
+            level.s_tabt[i] settext( page_short( desk.pages[i] ) );
+
+            if ( i == desk.at )
+                level.s_tabt[i].color = ( 1, 1, 1 );
+            else
+                level.s_tabt[i].color = ( 0.72, 0.76, 0.8 );
+        }
+    }
+
+    // the scroll bar, when the page has more than its rows show
+    more = e.goods.size > 9;
+
+    if ( more )
+        level.s_count settext( ( level.s_top + 1 ) + "-" + ( level.s_top + 9 ) + " of " + e.goods.size );
+    else
+        level.s_count settext( "" );
+
+    level.s_track.full = 0.2 * more;
+    level.s_thumb.full = 0.9 * more;
+    level.s_track.alpha = level.s_track.full;
+    level.s_thumb.alpha = level.s_thumb.full;
+
+    if ( more )
+    {
+        high = int( max( 14, 180 * 9 / e.goods.size ) );
+        level.s_thumb setshader( "white", 4, high );
+        level.s_thumb moveovertime( 0.08 );
+        level.s_thumb.y = 156 + int( ( 180 - high ) * level.s_top / ( e.goods.size - 9 ) );
+    }
 
     for ( i = 0; i < 9; i++ )
     {
@@ -2210,8 +3013,32 @@ shop_draw( desk )
     }
 
     level.s_mark moveovertime( 0.08 );
-    level.s_mark.y = 150 + 21 * ( e.at - level.s_top );
+    level.s_mark.y = 156 + 20 * ( e.at - level.s_top );
 }
+
+page_short( name )
+{
+    switch ( name )
+    {
+        case "guns":
+            return "Guns";
+        case "heavy":
+            return "Heavy";
+        case "smith":
+            return "Gunsmith";
+        case "supplies":
+            return "Equipment";
+        case "upgrades":
+            return "Upgrades";
+        case "body":
+            return "Armor";
+        case "perks":
+            return "Perks";
+    }
+
+    return "Support";
+}
+
 
 page_name( name )
 {
@@ -2710,8 +3537,14 @@ ally()
     guy.health = guy.maxhealth;
     guy.goalradius = 300;
     guy setgoalentity( level.player );
+    guy scripts\sp\utility::_id_F2DA( 1 );
+    lines = [ "On you. Let's hold this place.", "Reporting in. Point me at them.", "I've got your back. Moving with you." ];
+    level thread radio( "Ally", lines[randomint( lines.size )], 3.5 );
     guy waittill( "death" );
     level.allies--;
+
+    if ( level.role != "enemy" )
+        level thread radio( "Ops", "Your ally is down.", 3 );
 }
 
 // ---- the player's body --------------------------------------------------------------------------------------------
@@ -2879,6 +3712,10 @@ typed( words )
             return;
         case "support":
             support( words );
+            return;
+        case "ui":
+            ui_input( words );
+            answer( words, "ok" );
             return;
     }
 }

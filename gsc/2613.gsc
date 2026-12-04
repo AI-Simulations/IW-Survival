@@ -266,6 +266,7 @@ run( var_0 )
         case "enemy":
         case "hero":
         case "support":
+        case "ui":
             if ( !isdefined( level.survival_line ) )
             {
                 answer( var_0, var_0[1] + " works in Survival only" );

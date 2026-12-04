@@ -34,14 +34,26 @@ static void findRules(char* b, size_t n) {
     } __except (1) { b[0] = 0; }
 }
 std::string runRules() { static char b[1024]; findRules(b, sizeof b); return b; }
-static std::mutex lock; static std::deque<std::string> lines, answers; static char line[512]; static int number; static bool waiting; static ULONGLONG since;
+static std::mutex lock; static std::deque<std::string> lines, answers; static char line[512]; static int number; static bool waiting, silent; static ULONGLONG since;
+// The terminal's screen and the opening film take keys and the mouse while the script's value "sv_ui" says so.
+static const char* const UI[] = { "survival ui: off", "survival ui: menu", "survival ui: film" };
+static Var* ui; static volatile int mode; static std::string events, at; static const char* dead;   // dead: the value the script left without answering
+int uiMode() { return mode; }
+void uiEvent(const std::string& e) { std::lock_guard g(lock); if (events.size() < 300) events += " " + e; }
+void uiAt(int x, int y) { std::lock_guard g(lock); at = " at " + std::to_string(x) + " " + std::to_string(y); }
+static void uiStep(ULONGLONG now) {
+    static ULONGLONG looked; char b[32];
+    if (ui) { const char* v = value(ui); int m = -1; if (v && text(v, b, sizeof b)) for (int i = 0; i < 3; i++) if (!strcmp(b, UI[i])) m = i; if (v == dead) m = 0; if (m < 0) ui = nullptr; else if (m != mode) { mode = m; std::lock_guard g(lock); events.clear(); at.clear(); } }
+    if (!ui) { mode = 0; if (now - looked < 500) return; looked = now; for (auto t : UI) if ((ui = find(t))) break; }
+}
 void cheatLine(const char* t) { std::lock_guard g(lock); lines.emplace_back(t); }
 bool cheatAnswer(std::string& a) { std::lock_guard g(lock); if (answers.empty()) return false; a = answers.front(); answers.pop_front(); return true; }
 static void say1(const char* t) { std::lock_guard g(lock); answers.emplace_back(t); say("cheat: %s", t); }
-static bool back() { const char* t = value(in); if (t == line) point(in, idle); waiting = false; return true; }
+static bool back() { const char* t = value(in); if (t == line) point(in, idle); waiting = false; silent = false; return true; }
 void cheatStep(bool loaded) {
     static ULONGLONG looked; const ULONGLONG now = GetTickCount64();
-    if (!loaded) { if (waiting) back(); in = out = nullptr; return; }
+    if (!loaded) { if (waiting) back(); in = out = ui = nullptr; mode = 0; return; }
+    uiStep(now);
     if (!in || !out) {
         if (now - looked < 500) return; looked = now;
         if (!in && (in = find(READY))) { idle = value(in); say("cheat line at %p, flags %x", in, in->flags); }
@@ -51,14 +63,16 @@ void cheatStep(bool loaded) {
     char b[1200];
     if (waiting) {
         const char* o = value(out); const size_t n = std::to_string(number).size();
-        if (o && text(o, b, sizeof b) && atoi(b) == number && b[n] == ' ') { back(); say1(b + n + 1); }
-        else if (now - since > 3000) { back(); say1("The game did not answer. Cheats need a running mission."); }
+        if (o && text(o, b, sizeof b) && atoi(b) == number && b[n] == ' ') { const bool s = silent; back(); if (!s) say1(b + n + 1); }
+        else if (now - since > 3000) { const bool s = silent; back(); if (!s) say1("The game did not answer. Cheats need a running mission."); else if (ui) { dead = value(ui); mode = 0; } }   // a stopped script must not keep Esc
         return;
     }
     const char* v = value(in);
     if (!v || !text(v, b, sizeof b) || strcmp(b, READY)) { in = nullptr; return; }
-    idle = v; std::lock_guard g(lock); if (lines.empty()) return;
+    idle = v; std::lock_guard g(lock);
     static const int first = (int)(GetTickCount64() % 100000) * 100; if (!number) number = first;
-    snprintf(line, sizeof line, "%d %s", ++number, lines.front().c_str()); lines.pop_front();
+    if (!lines.empty()) { snprintf(line, sizeof line, "%d %s", ++number, lines.front().c_str()); lines.pop_front(); }
+    else if (mode && (!events.empty() || !at.empty())) { snprintf(line, sizeof line, "%d ui%s%s", ++number, events.c_str(), at.c_str()); events.clear(); at.clear(); silent = true; }
+    else return;
     waiting = point(in, line); since = now;
 }

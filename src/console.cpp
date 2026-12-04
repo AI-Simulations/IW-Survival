@@ -53,26 +53,61 @@ void key(WPARAM vk) {
     case VK_ESCAPE: open = false; break;
     }
 }
+// A terminal's screen: these keys and the mouse go to the script instead of the game (WASD, use and melee stay the game's).
+float cursorX = 0.5f, cursorY = 0.5f, aspect = 16.0f / 9; int uiWas;
+const char* uiKey(WPARAM vk) {
+    switch (vk) {
+    case VK_ESCAPE: return "esc"; case VK_BACK: return "back"; case VK_RETURN: return "enter"; case VK_SPACE: return "enter"; case VK_UP: return "up"; case VK_DOWN: return "down";
+    case VK_LEFT: return "left"; case VK_RIGHT: return "right"; case VK_PRIOR: return "pgup"; case VK_NEXT: return "pgdn"; case VK_HOME: return "home"; case VK_END: return "end"; case VK_TAB: return "tab";
+    }
+    return nullptr;
+}
+void cursorMoved() { uiAt((int)((cursorX - 0.5f) * aspect * 480), (int)(cursorY * 480)); }
+bool uiMouse(const RAWMOUSE& m) {   // true: eaten
+    if (!(m.usFlags & MOUSE_MOVE_ABSOLUTE) && (m.lLastX || m.lLastY)) {
+        const float s = 1.0f / 1080; cursorX = std::clamp(cursorX + m.lLastX * s / aspect, 0.0f, 1.0f); cursorY = std::clamp(cursorY + m.lLastY * s, 0.0f, 1.0f); cursorMoved();
+    }
+    if (m.usButtonFlags & RI_MOUSE_LEFT_BUTTON_DOWN) { cursorMoved(); uiEvent("click"); }
+    if (m.usButtonFlags & RI_MOUSE_RIGHT_BUTTON_DOWN) uiEvent("esc");
+    if (m.usButtonFlags & RI_MOUSE_WHEEL) uiEvent((short)m.usButtonData > 0 ? "wheelup" : "wheeldown");
+    return true;
+}
+bool uiInput(UINT msg, WPARAM wp, LPARAM lp) {   // true when the screen used the message
+    const int mode = uiMode();
+    if (mode != uiWas) { uiWas = mode; cursorX = 0.5f; cursorY = 0.5f; }
+    if (!mode || open) return false;
+    if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) { const char* k = uiKey(wp); if (!k) return false; eatChar = true; if (!(lp & 1 << 30) || strcmp(k, "esc")) uiEvent(k); return true; }
+    if (msg == WM_KEYUP || msg == WM_SYSKEYUP) return uiKey(wp) != nullptr;
+    if (msg == WM_CHAR && eatChar) return true;
+    if (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) return mode == 1;
+    if (msg == WM_INPUT) {
+        RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, &r, &n, sizeof r.header) == (UINT)-1) return false;
+        if (r.header.dwType == RIM_TYPEKEYBOARD) return uiKey(r.data.keyboard.VKey) != nullptr;
+        if (r.header.dwType == RIM_TYPEMOUSE) return mode == 1 ? uiMouse(r.data.mouse) : false;
+    }
+    return false;
+}
 bool handle(UINT msg, WPARAM wp, LPARAM lp) {   // true when the console used the message
+    if (msg == WM_INPUT) return false;
     std::lock_guard g(lock);
     if (msg == WM_KEYDOWN) {
         eatChar = (lp >> 16 & 0xFF) == 0x29 || wp == VK_F1 || (wp == VK_RETURN && GetKeyState(VK_SHIFT) < 0);
         if (eatChar) { if (!(lp & 1 << 30)) open = !open; return true; }
-        if (!open) return false;
+        if (!open) return uiInput(msg, wp, lp);
         eatChar = wp == VK_RETURN || wp == VK_BACK || wp == VK_TAB || wp == VK_ESCAPE; key(wp); return true;
     }
     if (msg == WM_CHAR || msg == WM_DEADCHAR) {
         if (eatChar) return true;
-        if (!open) return false;
+        if (!open) return uiInput(msg, wp, lp);
         if (msg == WM_CHAR && wp >= 32 && wp < 127 && input.size() < 250) input += (char)wp;
         return true;
     }
-    return false;
+    return uiInput(msg, wp, lp);
 }
 bool rawKey(LPARAM lp) { RAWINPUTHEADER h; UINT n = sizeof h; return open && GetRawInputData((HRAWINPUT)lp, RID_HEADER, &h, &n, sizeof h) == sizeof h && h.dwType == RIM_TYPEKEYBOARD; }
 LRESULT CALLBACK windowProc(HWND w, UINT m, WPARAM a, LPARAM b) {
     if (handle(m, a, b)) return 0;
-    if (m == WM_INPUT && rawKey(b)) return unicode ? DefWindowProcW(w, m, a, b) : DefWindowProcA(w, m, a, b);
+    if (m == WM_INPUT && (rawKey(b) || [&] { std::lock_guard g(lock); return uiInput(m, a, b); }())) return unicode ? DefWindowProcW(w, m, a, b) : DefWindowProcA(w, m, a, b);
     return unicode ? CallWindowProcW(gameProc, w, m, a, b) : CallWindowProcA(gameProc, w, m, a, b);
 }
 void takeKeys(IDXGISwapChain* sc) {
@@ -134,13 +169,21 @@ struct Page {
 };
 void draw(IDXGISwapChain* sc) {
     { std::string a; while (cheatAnswer(a)) { std::lock_guard g(lock); print(a); } }
-    takeKeys(sc); const bool tip = !open && GetTickCount64() < hint; if (!open && !tip) return;
+    takeKeys(sc); const bool tip = !open && GetTickCount64() < hint, cursor = !open && uiMode() == 1; if (!open && !tip && !cursor) return;
     ID3D11Texture2D* bb = nullptr; ID3D11Device* d = nullptr; ID3D11DeviceContext* c = nullptr; ID3D11DeviceContext1* c1 = nullptr; ID3D11RenderTargetView* rt = nullptr;
     if (FAILED(sc->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&bb))) return;
     D3D11_TEXTURE2D_DESC t; bb->GetDesc(&t); bb->GetDevice(&d); d->GetImmediateContext(&c);
     if (make(d, std::clamp((int)t.Height / 60, 14, 32)) && SUCCEEDED(d->CreateRenderTargetView(bb, nullptr, &rt)) && SUCCEEDED(c->QueryInterface(__uuidof(ID3D11DeviceContext1), (void**)&c1))) {
         Page p{ {}, (float)t.Width, (float)t.Height };
-        { std::lock_guard g(lock);
+        { std::lock_guard g(lock); aspect = p.w / p.h;
+          if (cursor) {   // an arrow: a dark edge, then the light inside
+              const float s = std::max(1.0f, p.h / 1080), x = cursorX * p.w, y = cursorY * p.h;
+              for (int pass = 0; pass < 2; pass++) for (int i = 0; i < 18; i++) {
+                  const float wd = i < 13 ? i * 0.75f + 1 : (18 - i) * 0.6f + 1, e = pass ? 0 : 1.5f;
+                  p.quad(x - e * s + (i >= 13 ? (i - 12) * 1.2f * s : 0), y + (i - e) * s, (wd + 2 * e) * s, (1 + (pass ? 0 : 2 * e)) * s, pass ? 0xFF4CD1FF : 0xE0101010, -1, -1, 0, 0);
+              }
+          }
+          if (!cursor || tip || open) {
           if (tip) { const char* s = "Cheats: F1 or Shift+Enter, then help"; p.text(p.w - (float)(strlen(s) + 2) * cellW, 8, s, 0xFFFFFFFF); }
           const float h = tip ? 0 : (float)((int)t.Height / 2); const int rows = (int)h / cellH - 1; const size_t wide = (size_t)std::max(20, (int)t.Width / cellW - 2);
           if (!tip) {
@@ -149,7 +192,7 @@ void draw(IDXGISwapChain* sc) {
           std::vector<std::string> shown; for (size_t i = lines.size() - std::min(scroll, lines.size()); i-- > 0 && (int)shown.size() < rows;) {
               std::vector<std::string> part; std::string s = lines[i]; while (s.size() > wide) { size_t e = s.rfind(' ', wide); if (e == std::string::npos || !e) e = wide; part.push_back(s.substr(0, e)); s = "  " + s.substr(std::min(e + 1, s.size())); }
               part.push_back(s); shown.insert(shown.end(), part.rbegin(), part.rend()); }
-          for (int i = 0; i < rows && i < (int)shown.size(); i++) p.text(6, h - (i + 2) * cellH - 2, shown[i], 0xFFD0D0D0); } }
+          for (int i = 0; i < rows && i < (int)shown.size(); i++) p.text(6, h - (i + 2) * cellH - 2, shown[i], 0xFFD0D0D0); } } }
         if (p.v.size() > QUADS * 6) p.v.resize(QUADS * 6);
         ID3DDeviceContextState* old = nullptr; c1->SwapDeviceContextState(pipe.state, &old);
         D3D11_MAPPED_SUBRESOURCE m; if (SUCCEEDED(c->Map(pipe.vb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {

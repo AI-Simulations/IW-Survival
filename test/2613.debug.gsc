@@ -207,8 +207,21 @@ run( var_0 )
             }
             answer( var_0, "there" );
             break;
+        case "into":
+            foreach ( var_3 in level.crates )
+            {
+                if ( var_3.name == var_0[2] )
+                    self setorigin( var_3.origin + ( 0, 0, 2 ) );
+            }
+
+            answer( var_0, "in" );
+            break;
+        case "out":
+            self setorigin( level.arena.spot + anglestoforward( ( 0, int( var_0[2] ), 0 ) ) * ( level.arena.wide + int( var_0[3] ) ) );
+            answer( var_0, "out " + self.origin );
+            break;
         case "state":
-            answer( var_0, "vital " + level.vital + " armor " + level.armor + " rev " + level.revives + " cash " + level.cash + " wave " + level.wave + " left " + level.left + " ai " + getaiarray( "axis" ).size + " gun " + self getcurrentweapon() + " shop " + isdefined( level.shop ) + " cells " + level.m_ground.size );
+            answer( var_0, "vital " + level.vital + " armor " + level.armor + " rev " + level.revives + " cash " + level.cash + " wave " + level.wave + " left " + level.left + " ai " + getaiarray( "axis" ).size + " gun " + self getcurrentweapon() + " shop " + isdefined( level.shop ) + " cells " + level.m_ground.size + " linked " + self islinked() + " at " + self.origin + " crates " + level.crates.size + " film " + isdefined( level.film ) + " ui " + getdvar( "sv_ui" ) );
             break;
         case "where":
             answer( var_0, "at " + self.origin[0] + " " + self.origin[1] + " " + self.origin[2] + ", facing " + self getplayerangles()[1] + ", health " + self.health + " of " + self.maxhealth );
@@ -292,6 +305,7 @@ run( var_0 )
         case "enemy":
         case "hero":
         case "support":
+        case "ui":
             if ( !isdefined( level.survival_line ) )
             {
                 answer( var_0, var_0[1] + " works in Survival only" );
