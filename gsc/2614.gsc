@@ -55,23 +55,23 @@ _id_116CB( name )
     {
         case "moon_port":
             if ( level.arena_n == 8 )
-                mission( "Hold the hangar", ( 16311, 17051, -54590 ), 45, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_hangar_halls_tr", "moon_port_hangar_tr", "moon_port_hangar_end_tr" ], "sov_light_plasticcase_red_on" );
+                mission( "Hold the hangar", ( 16311, 17051, -54590 ), 45, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_hangar_halls_tr", "moon_port_hangar_tr", "moon_port_hangar_end_tr" ], "sov_light_plasticcase_red_on", 1700 );
             else
                 mission( "Hold the spaceport", ( 4680, 10898, -54420 ), 317, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_periph_tr", "moon_port_concourse_tr", "moon_port_harass_tr" ], "sov_light_plasticcase_red_on" );
 
             break;
         case "phstreets":
             if ( level.arena_n == 10 )
-                mission( "Hold the hill", ( 73787, 48956, -33710 ), 225, "spaceport_computer_terminal_01", [ "geneva_periph_lake_tr", "geneva_periph_south_tr", "phstreets_hill_tr", "phstreets_tower_ex_tr", "phstreets_fountain_tr" ] );
+                mission( "Hold the hill", ( 73787, 48956, -33710 ), 225, "spaceport_computer_terminal_01", [ "geneva_periph_lake_tr", "geneva_periph_south_tr", "phstreets_robots_tr", "phstreets_hill_tr", "phstreets_tower_ex_tr", "phstreets_fountain_tr", "phstreets_tower_tr" ], undefined, 2600 );
             else
-                mission( "Hold the streets of Geneva", ( 55762, 33118, -34807 ), 0, "spaceport_computer_terminal_01", [ "geneva_periph_lake_tr", "geneva_periph_south_tr", "phstreets_streets_tr", "phstreets_robots_tr" ] );
+                mission( "Hold the streets of Geneva", ( 55762, 33118, -34807 ), 0, "spaceport_computer_terminal_01", [ "geneva_periph_lake_tr", "geneva_periph_south_tr", "phstreets_mall_tr", "phstreets_streets_tr", "phstreets_robots_tr" ], undefined, 2600 );
 
             break;
         case "rogue":
             if ( level.arena_n == 11 )
                 mission( "Hold the depot", ( 35983, 40889, -506 ), 180, "server_console_retractable", [ "rogue_depot_tr", "rogue_civilian_tr", "rogue_base_tr" ], "ind_railing_02_128", 1500 );
             else if ( level.arena_n == 12 )
-                mission( "Hold the evacuation bay", ( 33910, 46852, -119 ), 270, "server_console_retractable", [ "rogue_civilian_tr", "rogue_finale_tr", "rogue_base_tr" ], "ind_railing_02_128" );
+                mission( "Hold the evacuation bay", ( 33910, 46852, -119 ), 270, "server_console_retractable", [ "rogue_civilian_tr", "rogue_finale_tr", "rogue_base_tr" ], "ind_railing_02_128", 1700 );
             else
                 mission( "Hold the asteroid mine", ( 28393, 43200, -647 ), 230, "server_console_retractable", [ "rogue_shipping_tr", "rogue_base_tr" ], "ind_railing_02_128" );
 
@@ -84,10 +84,10 @@ _id_116CB( name )
 
             break;
         case "prisoner":
-            mission( "Hold the old town", ( -862, -14107, -1541 ), 90, "server_console_retractable", [ "prisoner_pre_church_tr", "prisoner_periph_ground_tr", "pnr_old_town_first_street_b_tr", "pnr_old_town_first_street_a_tr", "pnr_ground_courtyard_leftside_01_tr", "pnr_ground_courtyard_rightside_01_tr", "pnr_ground_courtyard_middle_01_tr", "pnr_cathedral_upper_sec_b_exterior_tr", "pnr_ground_courtyard_top_01_tr", "pnr_ground_courtyard_top_03_tr" ], "gnv_railing_ornate_01" );
+            mission( "Hold the old town", ( -862, -14107, -1541 ), 90, "server_console_retractable", [ "prisoner_pre_church_tr", "prisoner_periph_ground_tr", "pnr_old_town_first_street_b_tr", "pnr_old_town_first_street_a_tr", "pnr_ground_courtyard_leftside_01_tr", "pnr_ground_courtyard_rightside_01_tr", "pnr_ground_courtyard_middle_01_tr", "pnr_cathedral_upper_sec_b_exterior_tr", "pnr_ground_courtyard_top_01_tr", "pnr_ground_courtyard_top_03_tr" ], "gnv_railing_ornate_01", 2200 );
             break;
         case "yard":
-            mission( "Hold the shipyard's control room", ( 337, 25407, 2002 ), 270, "equipment_sdf_kiosk_01_off", [ "yard_base_tr", "yard_base_capitalship_tr", "yard_vista_tr", "yard_vista_ring_tr", "yard_central_tr" ], "barriers_clean_01" );
+            mission( "Hold the shipyard's control room", ( 337, 25407, 2002 ), 270, "equipment_sdf_kiosk_01_off", [ "yard_base_tr", "yard_base_capitalship_tr", "yard_vista_tr", "yard_vista_ring_tr", "yard_central_tr" ], "barriers_clean_01", 1700 );
             break;
     }
 }
@@ -212,7 +212,7 @@ setup( title, spot, yaw, model )
     level.arena.spot = spot;
     level.arena.yaw = yaw;
     level.arena.model = model;
-    level.arena.wide = 1700;
+    level.arena.wide = 2600;   // the ground scan pulls it in where the floor ends
     level.arena.low = 900;
     level.arena.mark = "barrier_concrete_modular_01";
     precachemodel( model );

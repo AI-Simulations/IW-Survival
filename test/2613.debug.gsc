@@ -217,7 +217,13 @@ run( var_0 )
             answer( var_0, "in" );
             break;
         case "out":
-            self setorigin( level.arena.spot + anglestoforward( ( 0, int( var_0[2] ), 0 ) ) * ( level.arena.wide + int( var_0[3] ) ) );
+            var_9 = level.arena.spot + anglestoforward( ( 0, int( var_0[2] ), 0 ) ) * ( level.arena.wide + int( var_0[3] ) );
+            var_10 = getclosestpointonnavmesh( var_9 );
+
+            if ( isdefined( var_10 ) )
+                var_9 = var_10 + ( 0, 0, 8 );
+
+            self setorigin( var_9 );
             self setplayerangles( ( 0, int( var_0[2] ), 0 ) );
             answer( var_0, "out " + self.origin );
             break;
