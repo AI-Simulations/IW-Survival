@@ -25,7 +25,8 @@ def one(arena):
         for k in range(4):
             time.sleep(2.5); U.shot("w%d" % k); f = os.path.join(A.OUT, "ui_w%d.png" % k)
             if os.path.exists(f): shutil.copy(f, os.path.join(A.OUT, "views", "w%s_%d.png" % (arena, k)))
-        U.cheat("state", 0.6); print(said()[-160:], flush=True)
+        for k in range(6):
+            time.sleep(10); U.cheat("state", 0.6); print(said()[-260:], flush=True)
     finally:
         A.finish(run)
 for a in args:

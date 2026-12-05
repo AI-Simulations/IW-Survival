@@ -228,7 +228,20 @@ run( var_0 )
             answer( var_0, "out " + self.origin );
             break;
         case "state":
-            answer( var_0, "vital " + level.vital + " armor " + level.armor + " rev " + level.revives + " cash " + level.cash + " wave " + level.wave + " left " + level.left + " ai " + getaiarray( "axis" ).size + " gun " + self getcurrentweapon() + " shop " + isdefined( level.shop ) + " wide " + level.arena.wide + " linked " + self islinked() + " at " + self.origin + " crates " + level.crates.size + " film " + isdefined( level.film ) + " ui " + getdvar( "sv_ui" ) );
+            answer( var_0, "vital " + level.vital + " armor " + level.armor + " rev " + level.revives + " cash " + level.cash + " wave " + level.wave + " left " + level.left + " ai " + getaiarray( "axis" ).size + " gun " + self getcurrentweapon() + " shop " + isdefined( level.shop ) + " wide " + level.arena.wide + " linked " + self islinked() + " at " + self.origin + " crates " + level.crates.size + " film " + isdefined( level.film ) + " ui " + getdvar( "sv_ui" ) + " edge " + getdvar( "sv_edge" ) + " came " + getdvar( "sv_came" ) );
+            break;
+        case "gate":
+            var_4 = level.entrances[int( var_0[2] )];
+
+            if ( !isdefined( var_4 ) )
+            {
+                answer( var_0, "gate: " + level.entrances.size + " ways" );
+                break;
+            }
+
+            self setorigin( var_4.origin + ( 0, 0, 8 ) );
+            self setplayerangles( ( 0, var_4.angles[1] + 180, 0 ) );
+            answer( var_0, "gate " + var_4.origin );
             break;
         case "where":
             answer( var_0, "at " + self.origin[0] + " " + self.origin[1] + " " + self.origin[2] + ", facing " + self getplayerangles()[1] + ", health " + self.health + " of " + self.maxhealth );

@@ -25,6 +25,9 @@ def one(arena):
         U.shot("c"); f = os.path.join(A.OUT, "ui_c.png")
         if os.path.exists(f): shutil.copy(f, os.path.join(A.OUT, "views", "%s%s_c.png" % (tag, arena)))
         # DISTS: how far in from the edge to stand (default 250); YAWS: directions
+        for n, c in enumerate([c for c in os.environ.get("CMDS", "").split(";") if c]):
+            U.cheat(c, 1.5); time.sleep(1.5); U.shot("k%d" % n); print(said()[-120:], flush=True); f = os.path.join(A.OUT, "ui_k%d.png" % n)
+            if os.path.exists(f): shutil.copy(f, os.path.join(A.OUT, "views", "%s%s_k%d.png" % (tag, arena, n)))
         for yaw in [int(y) for y in os.environ.get("YAWS", "0 90 180 270").split()]:
             for back in [int(d) for d in os.environ.get("DISTS", "250").split()]:
                 U.cheat("out %d -%d" % (yaw, back), 1.5); time.sleep(1.5); U.shot("v%d" % yaw); f = os.path.join(A.OUT, "ui_v%d.png" % yaw)

@@ -55,39 +55,39 @@ _id_116CB( name )
     {
         case "moon_port":
             if ( level.arena_n == 8 )
-                mission( "Hold the hangar", ( 16311, 17051, -54590 ), 45, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_hangar_halls_tr", "moon_port_hangar_tr", "moon_port_hangar_end_tr" ], "sov_light_plasticcase_red_on", 1700 );
+                mission( "Hold the hangar", ( 16311, 17051, -54590 ), 45, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_hangar_halls_tr", "moon_port_hangar_tr", "moon_port_hangar_end_tr" ], [ "barrier_concrete_modular_01", "sov_light_plasticcase_red_on" ], 1700 );
             else
-                mission( "Hold the spaceport", ( 4680, 10898, -54420 ), 317, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_periph_tr", "moon_port_concourse_tr", "moon_port_harass_tr" ], "sov_light_plasticcase_red_on" );
+                mission( "Hold the spaceport", ( 4680, 10898, -54420 ), 317, "server_console_retractable", [ "moon_port_base_in_tr", "moon_port_base_tr", "moon_port_periph_tr", "moon_port_concourse_tr", "moon_port_harass_tr" ], [ "barrier_concrete_modular_01", "sov_light_plasticcase_red_on" ] );
 
             break;
         case "phstreets":
             if ( level.arena_n == 10 )
-                mission( "Hold the hill", ( 73787, 48956, -33710 ), 225, "spaceport_computer_terminal_01", [ "geneva_periph_lake_tr", "geneva_periph_south_tr", "phstreets_robots_tr", "phstreets_hill_tr", "phstreets_tower_ex_tr", "phstreets_fountain_tr", "phstreets_tower_tr" ], undefined, 2600 );
+                mission( "Hold the hill", ( 73787, 48956, -33710 ), 225, "spaceport_computer_terminal_01", [ "geneva_periph_lake_tr", "geneva_periph_south_tr", "phstreets_robots_tr", "phstreets_hill_tr", "phstreets_tower_ex_tr", "phstreets_fountain_tr", "phstreets_tower_tr" ], [ "barrier_concrete_modular_01", "com_trafficcone_01" ], 2600 );
             else
-                mission( "Hold the streets of Geneva", ( 55762, 33118, -34807 ), 0, "spaceport_computer_terminal_01", [ "geneva_periph_lake_tr", "geneva_periph_south_tr", "phstreets_mall_tr", "phstreets_streets_tr", "phstreets_robots_tr" ], undefined, 2600 );
+                mission( "Hold the streets of Geneva", ( 55762, 33118, -34807 ), 0, "spaceport_computer_terminal_01", [ "geneva_periph_lake_tr", "geneva_periph_south_tr", "phstreets_mall_tr", "phstreets_streets_tr", "phstreets_robots_tr" ], [ "barrier_concrete_modular_01", "com_trafficcone_01" ], 2600 );
 
             break;
         case "rogue":
             if ( level.arena_n == 11 )
-                mission( "Hold the depot", ( 35983, 40889, -506 ), 180, "server_console_retractable", [ "rogue_depot_tr", "rogue_civilian_tr", "rogue_base_tr" ], "ind_railing_02_128", 1500 );
+                mission( "Hold the depot", ( 35983, 40889, -506 ), 180, "server_console_retractable", [ "rogue_depot_tr", "rogue_civilian_tr", "rogue_base_tr" ], [ "barrier_concrete_modular_01", "sov_light_plasticcase_red_on" ], 1500 );
             else if ( level.arena_n == 12 )
-                mission( "Hold the evacuation bay", ( 33910, 46852, -119 ), 270, "server_console_retractable", [ "rogue_civilian_tr", "rogue_finale_tr", "rogue_base_tr" ], "ind_railing_02_128", 1700 );
+                mission( "Hold the evacuation bay", ( 33910, 46852, -119 ), 270, "server_console_retractable", [ "rogue_civilian_tr", "rogue_finale_tr", "rogue_base_tr" ], [ "barrier_concrete_modular_01", "sov_light_plasticcase_red_on" ], 1700 );
             else
-                mission( "Hold the asteroid mine", ( 28393, 43200, -647 ), 230, "server_console_retractable", [ "rogue_shipping_tr", "rogue_base_tr" ], "ind_railing_02_128" );
+                mission( "Hold the asteroid mine", ( 28393, 43200, -647 ), 230, "server_console_retractable", [ "rogue_shipping_tr", "rogue_base_tr" ], [ "barrier_concrete_modular_01", "sov_light_plasticcase_red_on" ] );
 
             break;
         case "titan":
             if ( level.arena_n == 9 )
-                mission( "Hold the canyon", ( -46316, -41702, -64355 ), 0, "server_console_retractable", [ "titan_base_tr", "titan_canyon_a_tr", "titan_canyon_b_tr" ] );
+                mission( "Hold the canyon", ( -46316, -41702, -64355 ), 0, "server_console_retractable", [ "titan_base_tr", "titan_canyon_a_tr", "titan_canyon_b_tr" ], [ "barrier_concrete_modular_01", "bi_industrial_light_02_on_red" ] );
             else
-                mission( "Hold the refinery", ( -30919, -41935, -65122 ), 22, "server_console_retractable", [ "titan_base_tr", "titan_canyon_b_tr", "titan_refinery_tr", "titan_c12arena_tr" ] );
+                mission( "Hold the refinery", ( -30919, -41935, -65122 ), 22, "server_console_retractable", [ "titan_base_tr", "titan_canyon_b_tr", "titan_refinery_tr", "titan_c12arena_tr" ], [ "barrier_concrete_modular_01", "bi_industrial_light_02_on_red" ] );
 
             break;
         case "prisoner":
-            mission( "Hold the old town", ( -862, -14107, -1541 ), 90, "server_console_retractable", [ "prisoner_pre_church_tr", "prisoner_periph_ground_tr", "pnr_old_town_first_street_b_tr", "pnr_old_town_first_street_a_tr", "pnr_ground_courtyard_leftside_01_tr", "pnr_ground_courtyard_rightside_01_tr", "pnr_ground_courtyard_middle_01_tr", "pnr_cathedral_upper_sec_b_exterior_tr", "pnr_ground_courtyard_top_01_tr", "pnr_ground_courtyard_top_03_tr" ], "gnv_railing_ornate_01", 2200 );
+            mission( "Hold the old town", ( -862, -14107, -1541 ), 90, "server_console_retractable", [ "prisoner_pre_church_tr", "prisoner_periph_ground_tr", "pnr_old_town_first_street_b_tr", "pnr_old_town_first_street_a_tr", "pnr_ground_courtyard_leftside_01_tr", "pnr_ground_courtyard_rightside_01_tr", "pnr_ground_courtyard_middle_01_tr", "pnr_cathedral_upper_sec_b_exterior_tr", "pnr_ground_courtyard_top_01_tr", "pnr_ground_courtyard_top_03_tr" ], [ "barrier_concrete_plain_01", "com_trafficcone_01" ], 2200 );
             break;
         case "yard":
-            mission( "Hold the shipyard's control room", ( 337, 25407, 2002 ), 270, "equipment_sdf_kiosk_01_off", [ "yard_base_tr", "yard_base_capitalship_tr", "yard_vista_tr", "yard_vista_ring_tr", "yard_central_tr" ], "barriers_clean_01", 1700 );
+            mission( "Hold the shipyard's control room", ( 337, 25407, 2002 ), 270, "equipment_sdf_kiosk_01_off", [ "yard_base_tr", "yard_base_capitalship_tr", "yard_vista_tr", "yard_vista_ring_tr", "yard_central_tr" ], [ "sdf_railings_set_metal_128", "traffic_cone_sml_01" ], 1700 );
             break;
     }
 }
@@ -96,8 +96,16 @@ mission( title, spot, yaw, model, parts, mark, size )
 {
     setup( title, spot, yaw, model );
 
+    // the edge's wall, and a lamp or a cone on every few of its pieces
     if ( isdefined( mark ) )
     {
+        if ( isarray( mark ) )
+        {
+            level.arena.lamp = mark[1];
+            precachemodel( mark[1] );
+            mark = mark[0];
+        }
+
         level.arena.mark = mark;
         precachemodel( mark );
     }
@@ -218,6 +226,7 @@ setup( title, spot, yaw, model )
     precachemodel( model );
     precachemodel( level.arena.mark );
     level.points = [];
+    level.entrances = [];
     level.crates = [];
     level.pages = [];
     level.arena.turn = 180;
@@ -871,12 +880,43 @@ stopped()
 // Like an assault: a few come the same way one after the other, and the next few from another side.
 place()
 {
+    spot = place_try();
+
+    if ( !isdefined( spot ) || !in_view( spot.origin ) )
+        return spot;
+
+    // never in sight of the way the player looks: the entrance or place most behind them, or none this time
+    best = undefined;
+    low = 0.34;
+
+    foreach ( list in [ level.entrances, level.points ] )
+    {
+        foreach ( way in list )
+        {
+            d = view_dot( way.origin );
+
+            if ( d < low )
+            {
+                low = d;
+                best = way;
+            }
+        }
+    }
+
+    if ( isdefined( best ) )
+        level.way = best;
+
+    return best;
+}
+
+place_try()
+{
     center = level.player.origin;
 
     if ( level.role == "enemy" && isdefined( level.hero ) )
         center = level.hero.origin;
 
-    if ( isdefined( level.way ) && level.way_left > 0 && distance2d( level.way.origin, center ) > 600 )
+    if ( isdefined( level.way ) && level.way_left > 0 && distance2d( level.way.origin, center ) > 600 && !in_view( level.way.origin ) )
     {
         level.way_left--;
         return beside( level.way, center );
@@ -884,9 +924,27 @@ place()
 
     level.way_left = randomintrange( 2, 5 );
 
+    // MW3: the wave comes in through the arena's entrances, never one the player looks at
+    ways = [];
+
+    foreach ( way in level.entrances )
+    {
+        if ( !in_view( way.origin ) && distance2d( way.origin, center ) > 500 && !( isdefined( level.way ) && way == level.way ) )
+            ways[ways.size] = way;
+    }
+
+    if ( ways.size > 0 )
+    {
+        level.way = ways[randomint( ways.size )];
+        return level.way;
+    }
+
     if ( level.points.size > 0 )
     {
         next = level.points[randomint( level.points.size )];
+
+        for ( i = 0; i < 8 && in_view( next.origin ); i++ )
+            next = level.points[randomint( level.points.size )];
 
         if ( isdefined( level.way ) && distance2d( next.origin, level.way.origin ) < 300 )
             next = level.points[randomint( level.points.size )];
@@ -909,7 +967,12 @@ place()
     {
         node = list[randomint( list.size )];
 
-        if ( !good_node( node, center, -150 + 450 * ( i >= 20 ) ) )
+        loose = undefined;
+
+        if ( i >= 25 )
+            loose = 1;
+
+        if ( !good_node( node, center, -150 + 450 * ( i >= 20 ), loose ) )
             continue;
 
         // another side than the last squad's, if there is one
@@ -924,7 +987,7 @@ place()
     return best;
 }
 
-good_node( node, center, more )
+good_node( node, center, more, loose )
 {
     if ( !isdefined( more ) )
         more = 300;
@@ -933,6 +996,10 @@ good_node( node, center, more )
         return 0;
 
     if ( !inside( node.origin, more ) )
+        return 0;
+
+    // never from where the player looks (the last tries take what is left)
+    if ( !isdefined( loose ) && in_view( node.origin ) )
         return 0;
 
     return distance2d( node.origin, center ) > 1600 || !sighttracepassed( level.player geteye(), node.origin + ( 0, 0, 50 ), 0, level.player );
@@ -996,6 +1063,17 @@ one()
         return 0;
 
     guy.role = it.name;
+
+    // test count: how many came in where the player looked
+    if ( !isdefined( level.came ) )
+        level.came = [ 0, 0 ];
+
+    level.came[0]++;
+
+    if ( in_view( spot.origin ) )
+        level.came[1]++;
+
+    setdvar( "sv_came", level.came[0] + " in view " + level.came[1] );
     health = it.health;
 
     if ( health == 0 )
@@ -1686,21 +1764,198 @@ edge_marks()
     if ( !isdefined( level.m_ground ) )
         level waittill( "m_ground" );
 
-    for ( i = 0; i < 64; i++ )
+    // one piece measured: its long side runs along the edge, pieces end to end
+    probe = spawn( "script_model", level.arena.spot );
+    probe setmodel( level.arena.mark );
+    probe.angles = ( 0, 0, 0 );
+    wait 0.05;
+    x = abs( probe getpointinbounds( 1, 0, 0 )[0] - probe getpointinbounds( -1, 0, 0 )[0] );
+    y = abs( probe getpointinbounds( 0, 1, 0 )[1] - probe getpointinbounds( 0, -1, 0 )[1] );
+    tall = probe getpointinbounds( 0, 0, 1 )[2] - probe getpointinbounds( 0, 0, -1 )[2];
+    probe delete();
+    turn = 90;   // the long side is the model's forward: it faces along the edge
+    long = x;
+
+    if ( y > x )
     {
-        wait 0.05;
-        angles = ( 0, i * 5.625, 0 );
-        spot = level.arena.spot + anglestoforward( angles ) * ( level.arena.wide + 20 );
+        turn = 0;
+        long = y;
+    }
+
+    if ( long < 24 || long > 400 )
+        long = 64;
+
+    if ( tall < 8 || tall > 300 )
+        tall = 40;
+
+    wide = level.arena.wide + 30;
+    count = int( 6.2832 * wide / ( long - 2 ) ) + 1;
+    left = 300;   // never crowd the level's own entities
+    walls = 0;
+    run = 0;
+
+    ground = [];
+
+    for ( i = 0; i < count; i++ )
+    {
+        if ( i % 8 == 0 )
+            wait 0.05;
+
+        out = anglestoforward( ( 0, i * 360 / count, 0 ) );
+        spot = level.arena.spot + out * wide;
         on = getclosestpointonnavmesh( spot );
 
-        if ( !isdefined( on ) || distance2d( on, spot ) > 60 || abs( on[2] - spot[2] ) > 700 )
-            continue;
-
-        e = spawn( "script_model", scripts\engine\utility::drop_to_ground( on + ( 0, 0, 20 ), 10, -300 ) );
-        e.angles = angles + ( 0, 90, 0 );
-        e setmodel( level.arena.mark );
-        e notsolid();
+        // only where walkable ground reaches the edge: elsewhere a wall or a drop is the border already
+        if ( isdefined( on ) && distance2d( on, spot ) < 90 && abs( on[2] - level.arena.spot[2] ) < level.arena.low )
+            ground[i] = on;
     }
+
+    gate = edge_entrances( ground, count, wide, long );
+    setdvar( "sv_edge", "piece " + int( long ) + " places " + count + " ground " + ground.size + " ways " + level.entrances.size );
+
+    for ( i = 0; i < count && walls < left; i++ )
+    {
+        if ( i % 8 == 0 )
+            wait 0.05;
+
+        // no ground, or an entrance: a gap in the wall
+        if ( !isdefined( ground[i] ) || isdefined( gate[i] ) )
+        {
+            run = 0;
+            continue;
+        }
+
+        angles = ( 0, i * 360 / count, 0 );
+        out = anglestoforward( angles );
+        spot = level.arena.spot + out * wide;
+        on = ground[i];
+        at = scripts\engine\utility::drop_to_ground( ( spot[0], spot[1], on[2] + 40 ), 10, -200 );
+
+        if ( abs( at[2] - on[2] ) > 60 )
+            at = on;
+
+        e = spawn( "script_model", at );
+        e.angles = angles + ( 0, turn, 0 );
+        e setmodel( level.arena.mark );
+        walls++;
+
+        if ( isdefined( level.arena.lamp ) && run % 4 == 0 )
+        {
+            lamp = spawn( "script_model", at + ( 0, 0, tall ) );
+
+            // a cone stands on the ground before the wall, a light on top of it
+            if ( issubstr( level.arena.lamp, "cone" ) )
+                lamp.origin = at - out * 28;
+
+            lamp.angles = angles + ( 0, 180, 0 );
+            lamp setmodel( level.arena.lamp );
+            lamp notsolid();
+        }
+
+        run++;
+    }
+}
+
+// The ways in: up to six gaps in the edge's wall, spread round it, each about 220 units wide, where walkable ground
+// crosses the edge. Enemies come in through them (place()), from behind the player when they can.
+edge_entrances( ground, count, wide, long )
+{
+    gate = [];
+    level.entrances = [];
+    half = int( 110 / long ) + 1;
+    seen = [];
+
+    for ( i = 0; i < count; i++ )
+    {
+        if ( isdefined( ground[i] ) )
+            seen[seen.size] = i;
+    }
+
+    if ( seen.size == 0 )
+        return gate;
+
+    // each stretch of walkable ground that crosses the edge (a street, a corridor) is a way in; a long one gets
+    // one more every 40 degrees
+    taken = [];
+    first = seen[0];
+
+    // start where the ground breaks, so a stretch across 0 degrees is one stretch
+    for ( i = 0; i < count; i++ )
+    {
+        if ( isdefined( ground[i] ) && !isdefined( ground[( i + count - 1 ) % count] ) )
+        {
+            first = i;
+            break;
+        }
+    }
+
+    size = 0;
+    step = int( 40 * count / 360 );
+
+    for ( k = 0; k <= count; k++ )
+    {
+        i = ( first + k ) % count;
+
+        if ( k < count && isdefined( ground[i] ) )
+        {
+            size++;
+            continue;
+        }
+
+        if ( size > 0 )
+        {
+            ways = 1 + int( size / step );
+
+            for ( w = 0; w < ways; w++ )
+                taken[taken.size] = ( i - size + int( ( w + 0.5 ) * size / ways ) + count ) % count;
+        }
+
+        size = 0;
+    }
+
+    // at most eight, spread out
+    if ( taken.size > 8 )
+    {
+        few = [];
+
+        for ( w = 0; w < 8; w++ )
+            few[w] = taken[int( w * taken.size / 8 )];
+
+        taken = few;
+    }
+
+    foreach ( i in taken )
+    {
+        for ( k = 0 - half; k <= half; k++ )
+            gate[( i + k + count ) % count] = 1;
+
+        angles = ( 0, i * 360 / count, 0 );
+        into = getclosestpointonnavmesh( level.arena.spot + anglestoforward( angles ) * ( wide - 160 ) );
+
+        if ( !isdefined( into ) || !inside( into, 0 ) )
+            into = ground[i];
+
+        way = spawnstruct();
+        way.origin = into + ( 0, 0, 4 );
+        way.angles = ( 0, angles[1] + 180, 0 );
+        level.entrances[level.entrances.size] = way;
+    }
+
+    return gate;
+}
+
+// Seen in the player's view: within 70 degrees of where they look.
+in_view( origin )
+{
+    return view_dot( origin ) > 0.34;
+}
+
+view_dot( origin )
+{
+    p = level.player;
+    to = origin - p.origin;
+    to = vectornormalize( ( to[0], to[1], 0 ) );
+    return vectordot( to, anglestoforward( ( 0, p getplayerangles()[1], 0 ) ) );
 }
 
 // Enemies stay in too: one who strays out is put back at a place in the arena.
