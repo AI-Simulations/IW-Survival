@@ -116,12 +116,17 @@ mission( title, spot, yaw, model, parts, mark, size )
     }
 
     level.first_gun = gun;
-    parts[parts.size] = "weapon_" + gun + "_tr";
 
-    // the mission's own part loaders go: standing in one at the first frame loads a part then, a fatal error (rogue);
-    // the arena's parts are all loaded with its start
-    foreach ( e in getentarray( "trigger_multiple_transient", "classname" ) )
-        e delete();
+    // only Vesta 3: elsewhere (Spaceport) either change leaves the mission's world half drawn
+    if ( getdvar( "mapname" ) == "rogue" )   // level.script is set later, by the level's load
+    {
+        parts[parts.size] = "weapon_" + gun + "_tr";
+
+        // the mission's own part loaders go: standing in one at the first frame loads a part then, a fatal error;
+        // the arena's parts are all loaded with its start
+        foreach ( e in getentarray( "trigger_multiple_transient", "classname" ) )
+            e delete();
+    }
 
     scripts\sp\utility::_id_1749( "survival", ::mission_start, "Survival", ::mission_logic, parts );
     scripts\sp\utility::_id_F343( "survival" );

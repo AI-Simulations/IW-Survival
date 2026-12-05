@@ -21,9 +21,14 @@ def one(arena):
             if "film 0" in said(): break
         time.sleep(4); U.cheat("state", 0.5); print(said()[-160:], flush=True)
         os.makedirs(os.path.join(A.OUT, "views"), exist_ok=True)
-        for yaw in (0, 90, 180, 270):
-            U.cheat("out %d -250" % yaw, 1.5); time.sleep(1.5); U.shot("v%d" % yaw); f = os.path.join(A.OUT, "ui_v%d.png" % yaw)
-            if os.path.exists(f): shutil.copy(f, os.path.join(A.OUT, "views", "a%s_%d.png" % (arena, yaw)))
+        tag = os.environ.get("TAG", "a")
+        U.shot("c"); f = os.path.join(A.OUT, "ui_c.png")
+        if os.path.exists(f): shutil.copy(f, os.path.join(A.OUT, "views", "%s%s_c.png" % (tag, arena)))
+        # DISTS: how far in from the edge to stand (default 250); YAWS: directions
+        for yaw in [int(y) for y in os.environ.get("YAWS", "0 90 180 270").split()]:
+            for back in [int(d) for d in os.environ.get("DISTS", "250").split()]:
+                U.cheat("out %d -%d" % (yaw, back), 1.5); time.sleep(1.5); U.shot("v%d" % yaw); f = os.path.join(A.OUT, "ui_v%d.png" % yaw)
+                if os.path.exists(f): shutil.copy(f, os.path.join(A.OUT, "views", "%s%s_%d_%d.png" % (tag, arena, yaw, back)))
     finally:
         A.finish(run)
 for a in args:
