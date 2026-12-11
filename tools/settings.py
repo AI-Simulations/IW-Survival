@@ -4,10 +4,11 @@ PART = lambda *l: ["%d%%" % x for x in l]
 ARENAS = [("EUROPA", "europa"), ("SPACEPORT", "moon_port"), ("GENEVA", "phstreets"), ("TITAN REFINERY", "titan"), ("VESTA 3 MINE", "rogue"), ("OLD TOWN", "prisoner"), ("MARS SHIPYARD", "yard"), ("SPACEPORT HANGAR", "moon_port"), ("TITAN CANYON", "titan"), ("GENEVA HILL", "phstreets"), ("VESTA 3 DEPOT", "rogue"), ("VESTA 3 EVACUATION", "rogue")]   # the name, the level; _id_116CB of gsc/2614.gsc has the place
 SETTINGS = [
     ("sv_arena", "ARENA", "Where you hold out.", [name for name, _ in ARENAS], 1),
+    ("sv_preset", "WAVE PRESET", "MW3 tiers use normal progression, $0, staged terminals and 35-second breaks. Themed keeps your settings.", ["THEMED", "MW3 TIER 1", "MW3 TIER 2", "MW3 TIER 3", "MW3 TIER 4"], 1),
     ("sv_role", "PLAY AS", "The survivor, or the soldiers who hunt them.", ["SURVIVOR", "ENEMY"], 1),
     ("sv_wave", "FIRST WAVE", "The wave the run begins with.", ["1", "3", "5", "8", "10", "15", "20", "30"], 1),
     ("sv_ramp", "DIFFICULTY RAMP", "How fast stronger enemies come.", ["SLOW", "NORMAL", "FAST", "VERY FAST"], 2),
-    ("sv_rest", "TIME BETWEEN WAVES", "Hold F and V to start the next wave sooner.", ["5 SECONDS", "15 SECONDS", "25 SECONDS", "45 SECONDS", "90 SECONDS", "UNTIL I START IT"], 3),
+    ("sv_rest", "TIME BETWEEN WAVES", "Press Jump to ready up. The last five seconds always count down.", ["5 SECONDS", "15 SECONDS", "25 SECONDS", "45 SECONDS", "90 SECONDS", "UNTIL I START IT", "35 SECONDS"], 3),
     ("sv_health", "YOUR HEALTH", "How much you can take.", PART(100, 200, 300, 400, 600, 800, 1200, 2000), 7),
     ("sv_regen", "HEALTH REGENERATION", "Fast: health also comes back during a fight. Off: only what you buy.", ["OFF", "NORMAL", "FAST"], 2),
     ("sv_armor", "STARTING ARMOR", "Armor takes the hits first.", ["NONE", "100", "200", "400", "500"], 5),

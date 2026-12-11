@@ -243,10 +243,11 @@ settings()
     level.rules = "survival rules";
     option( "arena", [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 ], 1 );
     level.custom = 0;
+    option( "preset", [ 0, 1, 2, 3, 4 ], 1 );
     option( "role", [ 0, 1 ], 1 );
     option( "wave", [ 1, 3, 5, 8, 10, 15, 20, 30 ], 1 );
     option( "ramp", [ 0.65, 1, 1.5, 2.2 ], 2 );
-    option( "rest", [ 5, 15, 25, 45, 90, 9999 ], 3 );
+    option( "rest", [ 5, 15, 25, 45, 90, 9999, 35 ], 3 );
     option( "health", [ 1, 2, 3, 4, 6, 8, 12, 20 ], 7 );
     option( "regen", [ 0, 1, 2 ], 2 );
     option( "armor", [ 0, 100, 200, 400, 500 ], 5 );
@@ -268,6 +269,16 @@ settings()
     option( "notarget", [ 0, 1 ], 1 );
     option( "ammo", [ "", "player_sustainAmmo", "sf_use_ignoreammo" ], 1 );
     setdvar( "sv_rules", level.rules );   // the plugin keeps them for the next time
+
+    // Apply the preset after saving the original indices so Themed restores them.
+    if ( level.set["preset"] )
+    {
+        level.set["cash"] = 0;
+        level.set["ramp"] = 1;
+        level.set["rest"] = 35;
+        level.set["armor"] = 250;
+        level.set["revive"] = level.set["preset"] < 4;
+    }
 }
 
 option( name, values, first )
@@ -322,6 +333,8 @@ logic()
     level.score_hero = 0;
     level.survival_line = ::typed;
     level.wave = level.set["wave"] - 1;
+    level.cleared = level.wave;
+    level.can_ready = undefined;
     level.rank = rank( level.set["wave"] );
     level.cash = level.set["cash"];
     level.armor = level.set["armor"];
@@ -354,6 +367,7 @@ logic()
     level.allies = 0;
     level.bosses = 0;
     level.boss_due = 0;
+    level.repeat_bonus = 0;
     level.last_kill = gettime();
     level.ui_keys = [];
     ui_mode( "off" );
@@ -377,13 +391,21 @@ logic()
     if ( level.custom )
         words = "Your own rules. " + words;
 
+    line = "Terminals are marked on your map. Gear up before they hit you.";
+    if ( level.set["preset"] )
+    {
+        words = "MW3 tier " + level.set["preset"] + " - Hold out against every wave";
+        line = "Clear waves 1, 2 and 3 to unlock the terminals.";
+    }
     banner( level.arena.title, words, 5 );
-    level thread radio( "Ops", "Terminals are marked on your map. Gear up before they hit you.", 5, 3 );
+    level thread radio( "Ops", line, 5, 3 );
 
     if ( level.set["role"] )
         level thread enemy_on();
 
-    if ( level.set["rest"] > 1000 )
+    if ( level.set["preset"] )
+        rest( 5 );
+    else if ( level.set["rest"] > 1000 )
         rest( level.set["rest"] );
     else
         rest( min( 20, level.set["rest"] ) );
@@ -395,6 +417,8 @@ logic()
         if ( isdefined( level.jump ) )
         {
             level.wave = level.jump;
+            level.cleared = level.wave - 1;
+            level.terminal_refresh = 1;
             level.jump = undefined;
         }
 
@@ -404,6 +428,8 @@ logic()
             hero_spawn();
 
         run_wave();
+        level notify( "wave_done" );
+        level.want = undefined;
 
         if ( isdefined( level.jump ) )
             continue;
@@ -414,8 +440,12 @@ logic()
             continue;
         }
 
+        level.cleared = level.wave;
+        if ( isdefined( level.player ) )
+            level.player playsound( "ui_pip_on_hud_right" );
         summary();
-        rest( level.set["rest"] );
+        level.terminal_refresh = 1;
+        rest( level.set["rest"], 1 );
     }
 }
 
@@ -524,29 +554,32 @@ roles()
 {
     level.roles = [];
     // four tiers of riflemen, each taking over from the one before
-    role( "recruit", "smg", 1, 5, 10, 70, 0.45, 1, 60 );
-    role( "regular", "ar", 3, 10, 9, 110, 0.75, 1, 80 );
-    role( "hardened", "ar", 7, 16, 9, 170, 1, 1.08, 110 );
-    role( "elite", "lmg", 12, 999, 10, 260, 1.3, 1.12, 150 );
+    role( "recruit", "smg", 1, 5, 10, 115, 0.45, 1, 60 );
+    role( "regular", "ar", 3, 10, 9, 180, 0.75, 1, 80 );
+    role( "hardened", "ar", 7, 16, 9, 280, 1, 1.08, 110 );
+    role( "elite", "lmg", 12, 999, 10, 420, 1.3, 1.12, 150 );
     // the specialists between them
     role( "c6", "c6ar", 3, 999, 4, 0, 0.8, 1, 90 );
-    role( "rusher", "shotgun", 4, 999, 3, 130, 0.9, 1.22, 110 );
-    role( "martyr", "smg", 6, 999, 2, 120, 0.8, 1.05, 110 );
+    role( "rusher", "shotgun", 4, 999, 3, 210, 0.9, 1.22, 110 );
+    role( "martyr", "smg", 6, 999, 2, 190, 0.8, 1.05, 110 );
     role( "bomb", "c6smg", 8, 999, 2, 0, 0.8, 1.2, 120 );
-    role( "grenadier", "ar", 9, 999, 2, 160, 0.9, 1, 130 );
-    role( "heavy", "lmg", 10, 999, 2, 650, 1.1, 0.85, 300 );
-    role( "marksman", "sniper", 11, 999, 1, 140, 1.8, 1, 180 );
+    role( "grenadier", "ar", 9, 999, 2, 260, 0.9, 1, 130 );
+    role( "heavy", "lmg", 10, 999, 2, 1400, 1.1, 0.85, 300 );
+    role( "marksman", "sniper", 11, 999, 1, 220, 1.8, 1, 180 );
 }
 
 pick()
 {
     // a themed wave: most of it is of the theme's kinds
-    if ( isdefined( level.theme ) && randomfloat( 1 ) < 0.75 )
+    if ( isdefined( level.theme ) && ( level.theme.names[0] == "c6" || randomfloat( 1 ) < 0.75 ) )
     {
         it = role_named( level.theme.names[randomint( level.theme.names.size )] );
 
-        if ( isdefined( it ) && isdefined( level.kinds[it.kind] ) )
+        if ( isdefined( it ) && isdefined( level.kinds[it.kind] ) && wanted( it ) )
             return it;
+
+        if ( level.theme.names[0] == "c6" )
+            return role_named( "c6" );
     }
 
     list = [];
@@ -648,19 +681,190 @@ newcomers( rank )
     return "";
 }
 
+// Columns: main role, infantry including reserve, rushers, martyrs, C6 bombs,
+// grenadiers, marksmen, heavy soldiers, large robots and delayed boss flag.
+classic_wave( tier, wave )
+{
+    rows = [];
+    repeats = 1;
+    switch ( tier )
+    {
+        case 1:
+            repeats = 4;
+            rows = [
+            [ "recruit", 10, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "recruit", 12, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "recruit", 12, 2, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "regular", 10, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "regular", 12, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "heavy", 0, 0, 0, 0, 0, 0, 0, 2, 1 ],
+            [ "regular", 11, 0, 4, 0, 0, 0, 0, 0, 1 ],
+            [ "regular", 13, 0, 4, 0, 0, 0, 0, 0, 1 ],
+            [ "regular", 11, 2, 4, 0, 0, 0, 0, 0, 1 ],
+            [ "heavy", 0, 0, 0, 0, 0, 0, 1, 0, 1 ],
+            [ "hardened", 10, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 12, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 12, 0, 4, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 12, 2, 4, 0, 0, 0, 0, 0, 1 ],
+            [ "heavy", 0, 0, 0, 0, 0, 0, 2, 0, 1 ],
+            [ "hardened", 10, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 12, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 13, 0, 4, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 13, 3, 4, 0, 0, 0, 0, 0, 1 ],
+            [ "heavy", 0, 0, 0, 0, 0, 0, 3, 0, 1 ],
+            [ "elite", 11, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "elite", 13, 0, 0, 0, 0, 4, 0, 0, 1 ],
+            [ "elite", 11, 0, 3, 0, 0, 3, 0, 1, 1 ],
+            [ "elite", 9, 0, 3, 3, 0, 3, 0, 1, 0 ],
+            [ "elite", 13, 0, 3, 3, 0, 3, 0, 1, 0 ],
+            [ "elite", 9, 0, 0, 4, 0, 0, 3, 0, 0 ]
+            ];
+            break;
+        case 2:
+            repeats = 6;
+            rows = [
+            [ "recruit", 11, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "recruit", 12, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "recruit", 13, 3, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "regular", 11, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "regular", 13, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "regular", 6, 0, 0, 0, 0, 0, 0, 2, 0 ],
+            [ "regular", 11, 0, 3, 2, 0, 0, 0, 0, 1 ],
+            [ "regular", 12, 0, 4, 2, 0, 0, 0, 0, 1 ],
+            [ "regular", 6, 0, 0, 0, 0, 0, 1, 0, 0 ],
+            [ "hardened", 10, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 12, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 6, 0, 0, 0, 0, 0, 2, 0, 0 ],
+            [ "hardened", 11, 0, 0, 0, 3, 0, 0, 0, 1 ],
+            [ "hardened", 12, 0, 0, 2, 3, 0, 0, 0, 1 ],
+            [ "hardened", 6, 0, 0, 2, 3, 0, 0, 2, 0 ],
+            [ "hardened", 10, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 12, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 6, 0, 0, 3, 0, 0, 2, 0, 0 ],
+            [ "hardened", 11, 0, 3, 0, 3, 0, 0, 0, 1 ],
+            [ "hardened", 13, 0, 3, 0, 3, 0, 0, 0, 1 ],
+            [ "hardened", 6, 0, 0, 3, 0, 0, 3, 0, 0 ],
+            [ "elite", 12, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "elite", 14, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "elite", 9, 0, 0, 4, 0, 0, 0, 3, 0 ],
+            [ "elite", 13, 0, 0, 0, 3, 4, 0, 0, 1 ],
+            [ "elite", 15, 0, 0, 0, 3, 4, 0, 0, 1 ],
+            [ "elite", 9, 0, 0, 4, 0, 4, 3, 0, 0 ]
+            ];
+            break;
+        case 3:
+            repeats = 4;
+            rows = [
+            [ "regular", 10, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "regular", 12, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "regular", 12, 0, 0, 3, 0, 0, 0, 0, 1 ],
+            [ "regular", 11, 0, 3, 3, 0, 0, 0, 0, 1 ],
+            [ "heavy", 0, 0, 3, 3, 0, 0, 1, 1, 0 ],
+            [ "hardened", 10, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 12, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 13, 0, 0, 3, 0, 0, 0, 0, 1 ],
+            [ "hardened", 11, 0, 0, 3, 0, 3, 0, 0, 1 ],
+            [ "heavy", 0, 0, 0, 3, 0, 3, 2, 1, 0 ],
+            [ "hardened", 10, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 12, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 13, 0, 0, 3, 0, 0, 0, 0, 1 ],
+            [ "hardened", 11, 0, 3, 3, 0, 3, 0, 0, 1 ],
+            [ "heavy", 0, 0, 3, 3, 0, 3, 3, 1, 0 ],
+            [ "elite", 12, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "elite", 15, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "elite", 15, 0, 0, 0, 3, 0, 0, 0, 1 ],
+            [ "elite", 9, 0, 0, 4, 3, 0, 0, 3, 0 ],
+            [ "elite", 13, 0, 4, 0, 3, 3, 0, 0, 1 ],
+            [ "elite", 9, 0, 0, 4, 3, 0, 3, 0, 0 ]
+            ];
+            break;
+        case 4:
+            repeats = 6;
+            rows = [
+            [ "regular", 11, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "regular", 11, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "regular", 13, 0, 0, 3, 0, 0, 0, 0, 1 ],
+            [ "hardened", 9, 0, 3, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 11, 0, 3, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 6, 0, 0, 2, 0, 0, 1, 1, 0 ],
+            [ "hardened", 10, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 12, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "hardened", 9, 0, 3, 0, 3, 0, 0, 0, 1 ],
+            [ "hardened", 11, 0, 3, 0, 3, 0, 0, 0, 1 ],
+            [ "hardened", 6, 0, 0, 2, 0, 0, 2, 1, 0 ],
+            [ "elite", 11, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "elite", 13, 0, 0, 0, 0, 0, 0, 0, 1 ],
+            [ "elite", 11, 0, 3, 0, 3, 0, 0, 0, 1 ],
+            [ "elite", 13, 0, 3, 0, 3, 0, 0, 0, 1 ],
+            [ "elite", 6, 0, 0, 3, 0, 0, 2, 1, 0 ],
+            [ "elite", 10, 0, 3, 0, 3, 3, 0, 0, 1 ],
+            [ "elite", 11, 0, 3, 0, 3, 3, 0, 0, 1 ],
+            [ "elite", 9, 0, 0, 4, 0, 0, 3, 2, 0 ],
+            [ "elite", 12, 0, 3, 0, 3, 3, 0, 0, 1 ],
+            [ "elite", 13, 0, 3, 0, 3, 3, 0, 0, 1 ],
+            [ "elite", 9, 0, 0, 4, 0, 0, 3, 2, 0 ]
+            ];
+            break;
+    }
+
+    past = int( max( 0, wave - rows.size ) );
+    index = wave - 1;
+    if ( past )
+        index = rows.size - repeats + ( past - 1 ) % repeats;
+
+    row = rows[index];
+    plan = spawnstruct();
+    plan.extra = past;
+    plan.bosses = row[8];
+    plan.delayed = row[9];
+    plan.units = [];
+    kinds = [ row[0], "rusher", "martyr", "bomb", "grenadier", "marksman", "heavy" ];
+    if ( !isdefined( big() ) || level.role == "enemy" )
+    {
+        row[7] = row[7] + plan.bosses;
+        plan.bosses = 0;
+    }
+
+    for ( i = 0; i < kinds.size; i++ )
+    {
+        role = role_named( kinds[i] );
+        if ( !isdefined( level.kinds[role.kind] ) )
+            role = role_named( "rusher" );
+
+        for ( j = 0; j < row[i + 1]; j++ )
+            plan.units[plan.units.size] = role;
+    }
+
+    return plan;
+}
+
 run_wave()
 {
     level endon( "over" );
     level.rank = rank( level.wave );
+    plan = undefined;
     count = int( max( 1, min( 44, 5 + 2 * level.wave ) * level.set["ecount"] ) );
     crowd = int( min( level.set["ealive"], 4 + level.rank ) );
+    bosses = 0;
+    level.repeat_bonus = 0;
+    if ( level.set["preset"] )
+    {
+        plan = classic_wave( level.set["preset"], level.wave );
+        level.repeat_bonus = plan.extra;
+        count = plan.units.size;
+        bosses = plan.bosses;
+        crowd = int( min( level.set["ealive"], 8 + int( level.wave / 3 ) + level.set["preset"] - 1 ) );
+    }
+    else if ( level.set["boss"] > 0 && level.wave % level.set["boss"] == 0 && isdefined( big() ) )
+        bosses = 1 + ( level.rank >= 15 ) + ( level.rank >= 25 );
+
     level.left = count;
     level.kills = 0;
     level.heads = 0;
     level.began = gettime();
     level.whole = count;
 
-    level.armored = level.set["boss"] > 0 && level.wave % level.set["boss"] == 0 && isdefined( big() );
+    level.armored = bosses > 0;
     level.boss_due = 0;
     level.last_kill = gettime();
     level.told_last = undefined;
@@ -668,18 +872,15 @@ run_wave()
 
     if ( level.armored )
     {
-        bosses = 1 + ( level.rank >= 15 ) + ( level.rank >= 25 );
         level.left = level.left + bosses;
         level.whole = level.left;
         level.boss_due = bosses;
 
-        if ( level.wave == 10 )
-            banner_wave( "Armored assault: a heavy robot and heavy soldiers" );
-        else
-            banner_wave( "Armored assault: a heavy robot is coming" );
+        banner_wave( "Armored assault: heavy robots inbound" );
 
         level thread radio( "Ops", "Heavy robot inbound. Hit it with everything you have.", 4, 1.5 );
-        thread boss_wave( bosses );
+        if ( !isdefined( plan ) || !plan.delayed )
+            thread boss_wave( bosses );
     }
     else if ( isdefined( wave_theme() ) )
     {
@@ -691,11 +892,15 @@ run_wave()
     }
     else
     {
-        banner_wave( news() );
+        if ( isdefined( plan ) )
+            banner_wave( "Tier " + level.set["preset"] + " reinforcement wave" );
+        else
+            banner_wave( news() );
         level thread radio( "Ops", wave_line(), 3.5, 1.5 );
     }
 
     level thread taunts();
+    level thread recover_stragglers();
     fails = 0;
 
     // MW3 style: the waves never end, they only grow; a soldier who finds no place to come from is left out
@@ -703,7 +908,11 @@ run_wave()
     {
         if ( getaiarray( "axis" ).size < crowd )
         {
-            if ( one() )
+            chosen = undefined;
+            if ( isdefined( plan ) )
+                chosen = plan.units[plan.units.size - count];
+
+            if ( one( chosen ) )
             {
                 count--;
                 fails = 0;
@@ -727,6 +936,12 @@ run_wave()
     {
         wait 0.5;
         list = getaiarray( "axis" );
+
+        if ( isdefined( plan ) && plan.delayed && bosses && list.size <= 4 )
+        {
+            plan.delayed = 0;
+            thread boss_wave( bosses );
+        }
 
         if ( list.size == 0 && !isdefined( level.mine ) && level.boss_due <= 0 )
             break;
@@ -753,20 +968,8 @@ run_wave()
             }
         }
 
-        // nobody fell for a while: the ones left show on the map, then the ones who cannot be reached go, then all
-        quiet = gettime() - level.last_kill;
-
-        if ( quiet > 20000 && list.size <= 4 )
+        if ( gettime() - level.last_kill > 20000 && list.size <= 4 )
             level.extra["radar"] = int( max( level.extra["radar"], gettime() + 1000 ) );
-
-        if ( quiet > 30000 && list.size <= 4 )
-        {
-            foreach ( guy in list )
-            {
-                if ( !isdefined( guy.m_gone ) && ( quiet > 60000 || !reachable( guy ) ) )
-                    level thread gone( guy );
-            }
-        }
     }
 
     level.left = 0;
@@ -777,6 +980,78 @@ reachable( guy )
 {
     on = getclosestpointonnavmesh( guy.origin );
     return isdefined( on ) && distance2d( on, guy.origin ) < 90 && abs( on[2] - guy.origin[2] ) < 90 && inside( guy.origin, 200 );
+}
+
+// This runs even when the field is full and more units are waiting to enter.
+// Progress belongs to each actor. Fighting one boss cannot mask a stranded unit.
+recover_stragglers()
+{
+    level endon( "wave_done" );
+
+    for (;;)
+    {
+        wait 2;
+        if ( level.role == "enemy" || stopped() )
+            continue;
+
+        now = gettime();
+        foreach ( guy in getaiarray( "axis" ) )
+        {
+            if ( !isalive( guy ) || isdefined( guy.m_gone ) )
+                continue;
+
+            if ( !isdefined( guy.m_progress ) )
+            {
+                guy.m_progress = now;
+                guy.m_location = guy.origin;
+                guy.m_hit = now;
+                guy thread recent_damage();
+                continue;
+            }
+
+            on = reachable( guy );
+            if ( now - guy.m_hit < 15000 || ( on && ( guy cansee( level.player ) || distance( guy.origin, guy.m_location ) > 96 ) ) )
+            {
+                guy.m_progress = now;
+                guy.m_location = guy.origin;
+                guy.m_relocated = undefined;
+                continue;
+            }
+
+            if ( now - guy.m_progress < 30000 )
+                continue;
+
+            if ( !isdefined( guy.m_relocated ) )
+            {
+                spot = place();
+                if ( isdefined( spot ) && inside( spot.origin, 0 ) )
+                {
+                    guy _meth_80F1( spot.origin, spot.angles );
+                    guy.m_location = spot.origin;
+                }
+                guy.m_relocated = now;
+            }
+            else if ( now - guy.m_relocated >= 30000 && !on )
+                level thread gone( guy );
+            else if ( now - guy.m_relocated >= 30000 )
+            {
+                // A reachable actor behind cover gets another path, never a free kill.
+                guy.m_relocated = undefined;
+                guy hunt();
+            }
+        }
+    }
+}
+
+recent_damage()
+{
+    level endon( "wave_done" );
+    self endon( "death" );
+    for (;;)
+    {
+        self waittill( "damage" );
+        self.m_hit = gettime();
+    }
 }
 
 // Takes one out for good: killed, and if that does not take (a scripted or crawling one), removed.
@@ -790,7 +1065,10 @@ gone( guy )
     wait 0.5;
 
     if ( isdefined( guy ) && isalive( guy ) )
+    {
+        level.left = int( max( 0, level.left - 1 ) );
         guy delete();
+    }
 }
 
 support_price( tier )
@@ -822,7 +1100,7 @@ wave_theme()
 {
     level.theme = undefined;
 
-    if ( level.set["etype"] != "all" || level.role == "enemy" || level.wave < 4 || level.wave % 3 != 1 && randomint( 5 ) > 0 )
+    if ( level.set["preset"] || level.set["etype"] != "all" || level.role == "enemy" || level.wave < 4 || level.wave % 3 != 1 && randomint( 5 ) > 0 )
         return undefined;
 
     all = [];
@@ -838,7 +1116,7 @@ wave_theme()
     {
         it = role_named( t.names[0] );
 
-        if ( isdefined( it ) && isdefined( level.kinds[it.kind] ) )
+        if ( isdefined( it ) && isdefined( level.kinds[it.kind] ) && wanted( it ) )
             ok[ok.size] = t;
     }
 
@@ -1031,9 +1309,10 @@ beside( way, center )
     return way;
 }
 
-one()
+one( it )
 {
-    it = pick();
+    if ( !isdefined( it ) )
+        it = pick();
 
     if ( isdefined( level.want ) )
     {
@@ -1077,9 +1356,11 @@ one()
     health = it.health;
 
     if ( health == 0 )
-        health = guy.health;
+        health = int( guy.health * 1.6 );
 
-    if ( level.rank > 12 )
+    if ( level.set["preset"] )
+        health = health * ( 1 + 0.1 * level.repeat_bonus );
+    else if ( level.rank > 12 )
         health = health * ( 1 + 0.05 * ( level.rank - 12 ) );
 
     health = health * level.set["ehealth"];
@@ -1089,8 +1370,9 @@ one()
 
     guy.maxhealth = int( max( 1, health ) );
     guy.health = guy.maxhealth;
-    guy.moveplaybackrate = it.speed * level.set["espeed"];
+    guy.moveplaybackrate = it.speed * level.set["espeed"] * min( 1.5, 1 + 0.05 * level.repeat_bonus );
     aim = it.aim * min( 1.5, 0.8 + 0.03 * level.rank ) * level.set["eaim"];
+    aim = aim * ( 1 + 0.2 * level.repeat_bonus );
 
     if ( isdefined( guy._id_2894 ) )
     {
@@ -1219,6 +1501,8 @@ paid( pay )
     self endon( "taken" );
     self waittill( "death", by, how );
     level.left = int( max( 0, level.left - 1 ) );
+    if ( isdefined( self ) && isdefined( self.m_gone ) )
+        return;
     level.last_kill = gettime();
 
     if ( level.role == "enemy" )
@@ -1286,17 +1570,14 @@ big()
 
 boss_wave( count )
 {
-    wave = level.wave;
+    level endon( "wave_done" );
 
     for ( i = 0; i < count; i++ )
     {
         wait 4;
 
-        if ( wave != level.wave || stopped() )
-        {
-            level.boss_due = 0;
+        if ( stopped() )
             return;
-        }
 
         boss();
         level.boss_due--;
@@ -1366,6 +1647,8 @@ boss()
 boss_said()
 {
     self waittill( "death" );
+    if ( isdefined( self ) && isdefined( self.m_gone ) )
+        return;
     level thread radio( "Ops", "Heavy robot down. Good work.", 3 );
 }
 
@@ -1443,6 +1726,7 @@ boss_hits()
     for (;;)
     {
         self waittill( "bullethit", by );
+        self.m_hit = gettime();
 
         if ( isdefined( by ) && isplayer( by ) )
             self.hits++;
@@ -2039,6 +2323,7 @@ radio( who, words, time, delay )
 // The enemy's own radio, overheard now and then while a wave lasts.
 taunts()
 {
+    level endon( "wave_done" );
     level notify( "taunts" );
     level endon( "taunts" );
     wave = level.wave;
@@ -2323,7 +2608,7 @@ hud_think()
         timed = timed && waits;
         level.h_info["next"].alpha = timed;
         level.h_info["nextn"].alpha = timed;
-        level.h_info["skip"].alpha = 0.9 * waits;
+        level.h_info["skip"].alpha = 0.9 * ( waits && isdefined( level.can_ready ) );
 
         if ( timed )
             level.h_info["nextn"] setvalue( int( level.next + 0.5 ) );
@@ -2439,7 +2724,7 @@ summary()
 
 summary_off()
 {
-    wait 6;
+    wait 5;
 
     for ( i = 0; i < 4; i++ )
     {
@@ -2449,9 +2734,13 @@ summary_off()
 }
 
 // Between waves the next one starts on a press of jump, as in MW3 (A on a pad, Space by default).
-rest( time )
+rest( time, after_wave )
 {
     level.next = time;
+    level.can_ready = undefined;
+    opens = gettime() + 1000;
+    if ( isdefined( after_wave ) )
+        opens = gettime() + 5000;
     level.ready = undefined;
 
     if ( !isdefined( level.ready_keyed ) )
@@ -2461,17 +2750,41 @@ rest( time )
     }
 
     level thread ready_wait();
+    last_beep = 0;
 
     while ( level.next > 0 && !isdefined( level.jump ) )
     {
+        if ( gettime() >= opens && ( !isdefined( after_wave ) || level.next > 5 ) )
+            level.can_ready = 1;
+        else
+            level.can_ready = undefined;
+
         if ( isdefined( level.ready ) )
-            break;
+        {
+            if ( !isdefined( after_wave ) )
+                break;
+            level.next = 5;
+            level.can_ready = undefined;
+            level.ready = undefined;
+        }
+
+        if ( level.next > 0 && level.next <= 5 )
+        {
+            sec = int( level.next + 0.99 );
+            if ( sec != last_beep && sec >= 1 && sec <= 5 )
+            {
+                last_beep = sec;
+                if ( isdefined( level.player ) )
+                    level.player playsound( "helmet_critical_beep" );
+            }
+        }
 
         wait 0.5;
         level.next = level.next - 0.5;
     }
 
     level.next = 0;
+    level.can_ready = undefined;
     level notify( "rest_over" );
 }
 
@@ -2484,7 +2797,7 @@ ready_wait()
     {
         level.player waittill( "survival_ready" );
 
-        if ( !isdefined( level.shop ) && !isdefined( level.film ) && isalive( level.player ) )
+        if ( isdefined( level.can_ready ) && !isdefined( level.shop ) && !isdefined( level.film ) && isalive( level.player ) )
         {
             level.ready = 1;
             return;
@@ -2875,6 +3188,17 @@ good( name, cost, label )
     self.goods[self.goods.size] = it;
 }
 
+terminal_unlock( name )
+{
+    if ( !level.set["preset"] )
+        return 0;
+    if ( name == "weapons" )
+        return 1;
+    if ( name == "equipment" )
+        return 2;
+    return 3;
+}
+
 use_think()
 {
     shown = undefined;
@@ -2883,6 +3207,11 @@ use_think()
     {
         wait 0.05;
         p = level.player;
+        if ( isdefined( level.terminal_refresh ) )
+        {
+            level.terminal_refresh = undefined;
+            shown = undefined;
+        }
         desk = undefined;
         best = 100000;
         look = anglestoforward( p getplayerangles() );
@@ -2916,6 +3245,15 @@ use_think()
 
         if ( !on )
             continue;
+
+        required = terminal_unlock( desk.name );
+        if ( level.cleared < required )
+        {
+            if ( !isdefined( shown ) || shown != desk )
+                level.h_info["use"] settext( desk.label + " opens after wave " + required );
+            shown = desk;
+            continue;
+        }
 
         if ( !isdefined( shown ) || shown != desk )
         {
@@ -4047,20 +4385,17 @@ health_think()
                 }
             }
 
-            if ( shield != ( level.revives > 0 ) )
+            if ( shield != ( level.revives > 0 && !isdefined( level.downed ) ) )
             {
-                shield = level.revives > 0;
+                shield = level.revives > 0 && !isdefined( level.downed );
                 self _meth_80CB( shield );
             }
 
-            if ( shield && self.health <= 1 )
+            if ( shield && self.health <= 1 && !isdefined( level.downed ) )
             {
                 level.revives--;
-                level.armor = int( max( level.armor, 150 ) );
-                heal( 1 );
-                say( "Revived", 2 );
-                level.player thread revived();
-                level thread protect();
+                level.downed = 1;
+                self thread self_revive();
             }
         }
         else
@@ -4068,6 +4403,37 @@ health_think()
 
         wait 0.05;
     }
+}
+
+self_revive()
+{
+    self endon( "death" );
+    self allowstand( 0 );
+    self allowcrouch( 0 );
+    self setstance( "prone" );
+    self.ignoreme = 1;
+    heal( 0.5 );
+    say( "SELF-REVIVE: Stay alive or get a kill!", 3 );
+    start_kills = level.kills;
+    wait 0.8;
+    self.ignoreme = 0;
+    self _meth_80CB( 0 );
+
+    for ( t = 0; t < 5; t = t + 0.1 )
+    {
+        if ( level.kills > start_kills )
+            break;
+        wait 0.1;
+    }
+
+    self allowstand( 1 );
+    self allowcrouch( 1 );
+    level.armor = int( max( level.armor, 100 ) );
+    heal( 1 );
+    level.downed = undefined;
+    self playsound( "weap_pickup_scan_plr" );
+    say( "Revived", 2 );
+    self thread revived();
 }
 
 death_think()
@@ -4668,6 +5034,7 @@ call_support( name )
 
 support_men( count, robots )
 {
+    level endon( "wave_done" );
     level.left = level.left + count;
     level.want = undefined;
 
